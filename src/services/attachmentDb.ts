@@ -43,7 +43,7 @@ export async function saveAttachmentBlob(
     throw new Error('O arquivo excede o limite demonstrativo de 15 MB.');
   }
   const db = await openDb();
-  return new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
     const record: StoredFileRecord = {
