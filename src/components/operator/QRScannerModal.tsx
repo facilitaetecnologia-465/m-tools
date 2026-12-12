@@ -38,9 +38,11 @@ export const QRScannerModal: React.FC<QRScannerModalProps> = ({
           { fps: 10, qrbox: { width: 230, height: 230 } },
           (decodedText) => {
             if (!mounted) return;
-            scanner
+            if (scannerRef.current !== scanner) return;
+            scannerRef.current = null;
+            Promise.resolve(scanner
               .stop()
-              .catch(() => undefined)
+              .catch(() => undefined))
               .finally(() => {
                 onScanSuccess(decodedText);
                 onClose();
