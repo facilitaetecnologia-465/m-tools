@@ -35,19 +35,21 @@ export function splitInstructions(text: string, limit = 450): string[] {
   return chunks.length ? chunks : [''];
 }
 
-export function workOrderSheets(os: WorkOrder, units: PrintUnit[], drawings: Record<string,RenderedDrawingPage[]>, includeDrawings: boolean): ProductionSheet[] {
+export function workOrderSheets(os: WorkOrder, units: PrintUnit[], drawings: Record<string,RenderedDrawingPage[]>, includeDrawings: boolean, drawingsSeparate = false): ProductionSheet[] {
   return units.flatMap(unit => {
     const instructions = [os.description && `Projeto: ${os.description}`, os.notes && `Observações da OS: ${os.notes}`, unit.part?.description && `Peça: ${unit.part.description}`, ...unit.operations.filter(op => op.notes).map(op => `Etapa ${op.sequence}: ${op.notes}`)].filter(Boolean).join('\n');
     const texts = splitInstructions(instructions);
     const chunks = Math.max(1, Math.ceil(unit.operations.length / 3), texts.length);
     const attachment = unit.attachment || unit.part?.drawing;
     const images = includeDrawings && attachment ? drawings[attachment.id] || [] : [];
-    const sheetImages: (RenderedDrawingPage | undefined)[] = images.length ? images : [undefined];
-    return sheetImages.flatMap((drawing, drawingIndex) => Array.from({length:chunks}, (_,index) => ({
+    const sheetImages: (RenderedDrawingPage | undefined)[] = images.length && !drawingsSeparate ? images : [undefined];
+    const infoSheets = sheetImages.flatMap((drawing, drawingIndex) => Array.from({length:chunks}, (_,index) => ({
       key: `${unit.key}/${drawingIndex}/${index}`, unit,
       operations: unit.operations.slice(index*3,index*3+3), instructions: texts[index] || '', drawing,
       continuation: index + 1, continuations: chunks,
     })));
+    if (!drawingsSeparate || !images.length) return infoSheets;
+    return [...infoSheets, ...images.map((drawing, drawingIndex) => ({ key: `${unit.key}/drawing/${drawingIndex}`, unit, operations: [], instructions: '', drawing, continuation: 1, continuations: 1 }))];
   });
 }
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -78,6 +78,7 @@ export const WorkOrderFormPage: React.FC = () => {
   const [previewAttachment, setPreviewAttachment] = useState<AttachmentMeta | null>(null);
   const [showAdvanced, setShowAdvanced] = useState<boolean>(Boolean(editingOs));
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const partRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const handleUploadFile = async (
     file: File,
@@ -140,7 +141,8 @@ export const WorkOrderFormPage: React.FC = () => {
     if (!file) return;
     const meta = await handleUploadFile(file, 'part-drawing');
     if (meta) {
-      setParts((prev) => prev.map((p) => (p.id === partId ? { ...p, drawing: meta } : p)));
+      const drawingCode = file.name.replace(/\.[^/.]+$/, '').trim();
+      setParts((prev) => prev.map((p) => (p.id === partId ? { ...p, code: drawingCode || p.code, drawing: meta } : p)));
     }
     e.target.value = '';
   };
@@ -177,10 +179,11 @@ export const WorkOrderFormPage: React.FC = () => {
 
   const addPart = () => {
     const nextIdx = parts.length + 1;
+    const newId = generateId('part');
     setParts((prev) => [
       ...prev,
       {
-        id: generateId('part'),
+        id: newId,
         code: `PC-${String(nextIdx).padStart(2, '0')}`,
         name: '',
         description: '',
@@ -191,6 +194,7 @@ export const WorkOrderFormPage: React.FC = () => {
         operations: [],
       },
     ]);
+    window.setTimeout(() => partRefs.current[newId]?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
   };
 
   const removePart = (partId: string) => {
@@ -634,9 +638,17 @@ export const WorkOrderFormPage: React.FC = () => {
           <span><strong>Roteiro em definição</strong><span className="block text-xs text-blue-800 mt-1">O operador pode acrescentar etapas durante o trabalho. A OS não será concluída automaticamente enquanto esta opção estiver marcada.</span></span>
         </label>
 
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+          {parts.map((part, index) => {
+            const colors = ['border-blue-200 bg-blue-50', 'border-violet-200 bg-violet-50', 'border-emerald-200 bg-emerald-50', 'border-amber-200 bg-amber-50'];
+            return <button key={`summary-${part.id}`} type="button" onClick={() => partRefs.current[part.id]?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className={`text-left rounded-xl border p-3 ${colors[index % colors.length]} hover:shadow-sm transition`}><span className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Peça {index + 1}</span><strong className="block text-sm text-slate-900 truncate mt-1">{part.code || 'Sem código'}</strong><span className="block text-xs text-slate-600 truncate mt-0.5">{part.name || 'Preencha o nome'}</span><span className="block text-[10px] text-slate-500 mt-1">{part.operations.length} operação(ões) · {part.drawing ? 'Desenho anexado' : 'Sem desenho'}</span></button>;
+          })}
+        </div>
+
         {parts.map((part, pIdx) => (
           <div
             key={part.id}
+            ref={(element) => { partRefs.current[part.id] = element; }}
             className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden"
           >
             {/* Part Header */}
@@ -703,6 +715,7 @@ export const WorkOrderFormPage: React.FC = () => {
                     <Trash2 className="w-4 h-4" />
                   </button>
                 )}
+                <button type="submit" className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"><Save className="w-3.5 h-3.5" />Salvar peça</button>
               </div>
             </div>
 
