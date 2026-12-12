@@ -10,6 +10,7 @@ export const OperatorLayout: React.FC = () => {
   const [menu,setMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const activeOperators = state.operators.filter(o=>o.status==='Ativo');
+  useEffect(() => { setRole('operator'); }, [setRole]);
   const current = activeOperators.find(o=>o.id===activeOperatorId) || activeOperators[0];
   useEffect(()=>{if(current && current.id!==activeOperatorId)setActiveOperatorId(current.id);},[current?.id,activeOperatorId,setActiveOperatorId]);
   useEffect(()=>setMenu(false),[location.pathname]);

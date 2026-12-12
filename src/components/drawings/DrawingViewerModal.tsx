@@ -44,7 +44,7 @@ export const DrawingViewerModal: React.FC<DrawingViewerModalProps> = ({
     getAttachmentRecord(attachment.id)
       .then((rec) => {
         if (!rec) {
-          setError('Arquivo não encontrado no armazenamento central. Reanexe o desenho para sincronizar.');
+          setError('Este desenho ainda não está sincronizado no armazenamento central. Reanexe-o pela área administrativa.');
           return;
         }
         activeUrl = URL.createObjectURL(rec.blob);
