@@ -142,8 +142,18 @@ export const WorkOrderFormPage: React.FC = () => {
     if (!file) return;
     const meta = await handleUploadFile(file, 'part-drawing');
     if (meta) {
-      const drawingCode = file.name.replace(/\.[^/.]+$/, '').trim();
-      setParts((prev) => prev.map((p) => (p.id === partId ? { ...p, code: drawingCode || p.code, drawing: meta } : p)));
+      const baseName = file.name.replace(/\.[^/.]+$/, '').trim();
+      // Padrão esperado: "000043674 - escariador.pdf".
+      // Usamos apenas o primeiro hífen para permitir nomes que também contenham hífens.
+      const separator = baseName.indexOf('-');
+      const drawingCode = (separator >= 0 ? baseName.slice(0, separator) : baseName).trim();
+      const drawingName = separator >= 0 ? baseName.slice(separator + 1).trim() : '';
+      setParts((prev) => prev.map((p) => (p.id === partId ? {
+        ...p,
+        code: drawingCode || p.code,
+        name: drawingName || p.name,
+        drawing: meta,
+      } : p)));
     }
     e.target.value = '';
   };
