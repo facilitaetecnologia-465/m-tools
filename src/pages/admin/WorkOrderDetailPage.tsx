@@ -361,6 +361,25 @@ export const WorkOrderDetailPage: React.FC = () => {
           </h2>
         </div>
 
+        <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-3">
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <div><p className="text-xs font-extrabold text-blue-950">Acesso rápido às peças</p><p className="text-[11px] text-blue-800">Clique para abrir a peça sem percorrer a OS inteira.</p></div>
+            <span className="text-[10px] font-bold text-blue-700">{os.parts.length} peça(s)</span>
+          </div>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {os.parts.map((part, index) => {
+              const cost = part.costItems?.length ? part.costItems.reduce((sum, item) => sum + item.amount, 0) : (part.estimatedCost || 0);
+              const done = part.operations.filter((op) => op.status === 'Concluída').length;
+              return <button key={`quick-${part.id}`} type="button" onClick={() => { setExpandedParts((prev) => ({ ...prev, [part.id]: true })); document.getElementById(`os-part-${part.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }} className="min-w-[190px] text-left rounded-xl border border-white bg-white px-3 py-2 shadow-xs hover:border-blue-400 transition">
+                <div className="flex items-center justify-between gap-2"><span className="text-[10px] font-bold uppercase text-blue-700">Peça {index + 1}</span><span className="text-[10px] font-bold text-slate-400">{done}/{part.operations.length} etapas</span></div>
+                <strong className="block text-sm text-slate-900 truncate mt-1">{part.code || 'Sem código'}</strong>
+                <span className="block text-xs text-slate-600 truncate">{part.name || 'Sem nome'}</span>
+                <span className="block text-[10px] text-slate-500 mt-1">Qtd. {part.quantity} · {formatCurrency(cost)} · {part.drawing ? 'Com desenho' : 'Sem desenho'}</span>
+              </button>;
+            })}
+          </div>
+        </div>
+
         {os.parts.map((part) => {
           const isOpen = expandedParts[part.id] ?? true;
           const partResp = state.operators.find((o) => o.id === part.operatorId);
@@ -373,6 +392,7 @@ export const WorkOrderDetailPage: React.FC = () => {
           return (
             <div
               key={part.id}
+              id={`os-part-${part.id}`}
               className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden"
             >
               {/* Part Row */}
