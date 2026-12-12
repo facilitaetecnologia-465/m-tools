@@ -81,6 +81,7 @@ export const HRImportTab: React.FC<{
     toggleIgnoredTimeclockId,
     importTimesheetRecords,
     clearTimesheetRecords,
+    clearHrData,
     addToast,
   } = useApp();
 
@@ -377,6 +378,21 @@ export const HRImportTab: React.FC<{
         >
           <Trash2 className="w-3.5 h-3.5" />
           <span className="hidden sm:inline">Limpar ({state.timesheetRecords.length})</span>
+        </button>
+      )}
+      {(state.operators.length > 0 || state.workShifts.length > 0 || state.timesheetRecords.length > 0) && (
+        <button
+          type="button"
+          onClick={() => {
+            if (window.confirm('Limpar colaboradores, turnos e todos os registros de ponto? Esta ação não apaga ordens de serviço nem financeiro.')) {
+              clearHrData();
+            }
+          }}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-amber-200 text-amber-700 hover:bg-amber-50 text-xs font-bold transition"
+          title="Preparar o RH para uma nova importação"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          <span className="hidden sm:inline">Limpar RH</span>
         </button>
       )}
     </>

@@ -89,6 +89,7 @@ interface AppContextValue {
   saveTimesheetRecord: (record: Omit<TimesheetRecord, 'id'> & { id?: string }) => void;
   deleteTimesheetRecord: (id: string) => void;
   clearTimesheetRecords: () => void;
+  clearHrData: () => void;
   recalculateTimesheetsWithShifts: () => void;
   saveWorkShift: (shift: Omit<WorkShift, 'id'> & { id?: string }) => void;
   deleteWorkShift: (id: string) => void;
@@ -895,6 +896,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast({ type: 'info', title: 'Espelho de ponto limpo' });
   }, [addToast]);
 
+  const clearHrData = useCallback(() => {
+    setState((prev) => ({
+      ...prev,
+      operators: [],
+      workShifts: [],
+      timesheetRecords: [],
+      ignoredTimeclockIds: [],
+    }));
+    addToast({
+      type: 'success',
+      title: 'Dados de RH limpos',
+      description: 'Colaboradores, turnos e registros de ponto foram removidos. Agora você pode importar os dados reais.',
+    });
+  }, [addToast]);
+
   const recalculateTimesheetsWithShifts = useCallback(() => {
     setState((prev) => ({
       ...prev,
@@ -1390,6 +1406,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         saveTimesheetRecord,
         deleteTimesheetRecord,
         clearTimesheetRecords,
+        clearHrData,
         recalculateTimesheetsWithShifts,
         saveWorkShift,
         deleteWorkShift,

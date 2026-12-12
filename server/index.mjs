@@ -371,7 +371,7 @@ function readBody(req) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+export async function handleRequest(req, res) {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
@@ -454,9 +454,9 @@ const server = http.createServer(async (req, res) => {
     console.error('[SQLite API Error]', err);
     return sendJson(res, 500, { error: String(err?.message || err) });
   }
-});
+}
 
-ensureNeonSchema()
+const ready = ensureNeonSchema()
   .then(() => {
     if (neonEnabled()) {
       return readNeonState().then(async (remote) => {
@@ -471,13 +471,20 @@ ensureNeonSchema()
     }
     return undefined;
   })
-  .then(() => {
+  .catch((err) => {
+    console.error('[M.André ERP] Falha ao preparar o Neon:', err);
+    throw err;
+  });
+
+if (!process.env.VERCEL) {
+  const server = http.createServer(async (req, res) => {
+    await ready;
+    return handleRequest(req, res);
+  });
+  ready.then(() => {
     server.listen(PORT, '0.0.0.0', () => {
       console.log(`[M.André ERP] Servidor rodando em http://localhost:${PORT}`);
       console.log(`[M.André ERP] Persistência: ${neonEnabled() ? 'Neon PostgreSQL' : `SQLite fallback (${DB_PATH})`}`);
     });
-  })
-  .catch((err) => {
-    console.error('[M.André ERP] Falha ao preparar o Neon:', err);
-    process.exitCode = 1;
-  });
+  }).catch(() => { process.exitCode = 1; });
+}
