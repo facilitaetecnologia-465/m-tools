@@ -122,6 +122,7 @@ export const LoginEntryPage: React.FC = () => {
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
                     autoComplete="username"
+                    placeholder="admin"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-sm font-medium text-slate-800"
                   />
                 </div>
