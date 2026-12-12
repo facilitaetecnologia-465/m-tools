@@ -128,6 +128,17 @@ export const WorkOrderDetailPage: React.FC = () => {
     setExpandedParts((prev) => ({ ...prev, [partId]: !(prev[partId] ?? true) }));
   };
 
+  const addPartCost = (partId: string) => {
+    const part = os.parts.find((item) => item.id === partId);
+    if (!part) return;
+    const raw = window.prompt(`Custo da peça ${part.code} (R$)`, String(part.estimatedCost || 0));
+    if (raw === null) return;
+    const normalized = raw.replace(/\./g, '').replace(',', '.');
+    const value = Number(normalized);
+    if (!Number.isFinite(value) || value < 0) return;
+    updateWorkOrder({ ...os, parts: os.parts.map((item) => item.id === partId ? { ...item, estimatedCost: value } : item) });
+  };
+
   const openInOperatorMode = (operatorId: string, partId: string, operationId: string) => {
     if (operatorId) setActiveOperatorId(operatorId);
     setRole('operator');
@@ -391,7 +402,8 @@ export const WorkOrderDetailPage: React.FC = () => {
                   className="flex items-center gap-3 flex-wrap"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <button onClick={() => { setPrintSelection({ partId: part.id }); setShowPrint(true); }} className="px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-700">Imprimir peça</button>
+                  <button onClick={() => { setPrintSelection({ partId: part.id }); setShowPrint(true); }} className="px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-700">Imprimir peça / QR</button>
+                  <button onClick={() => addPartCost(part.id)} className="px-3 py-1.5 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs font-bold">Adicionar custo</button>
                   <button disabled={os.status === 'Concluída' || os.status === 'Cancelada'} onClick={() => setAddingPart(part.id)} className="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold disabled:opacity-40">Acrescentar etapa</button>
                   {part.drawing && (
                     <button
