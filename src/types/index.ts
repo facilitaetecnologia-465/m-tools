@@ -52,6 +52,7 @@ export interface Machine {
   name: string;
   type: string;
   sector: string;
+  hourlyRate?: number; // Custo operacional da máquina por hora
   imageUrl?: string; // Foto da máquina (Data URL otimizada)
   status: 'Disponível' | 'Em uso' | 'Manutenção' | 'Inativa';
 }

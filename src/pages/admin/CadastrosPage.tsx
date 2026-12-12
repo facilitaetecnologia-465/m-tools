@@ -88,6 +88,7 @@ export const CadastrosPage: React.FC = () => {
     name: '',
     type: 'Fresadora CNC',
     sector: state.sectors[0]?.name || 'Usinagem CNC',
+    hourlyRate: 0,
     imageUrl: '',
     status: 'Disponível',
   });
@@ -136,6 +137,7 @@ export const CadastrosPage: React.FC = () => {
         name: '',
         type: 'Fresadora CNC',
         sector: state.sectors[0]?.name || 'Usinagem CNC',
+        hourlyRate: 0,
         imageUrl: '',
         status: 'Disponível',
       });
@@ -1137,6 +1139,11 @@ export const CadastrosPage: React.FC = () => {
                     ))}
                   </select>
                 </div>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Custo/hora da máquina</label>
+                <div className="relative"><span className="absolute left-3 top-2 text-xs text-slate-400">R$</span><input type="number" min="0" step="0.01" value={machineForm.hourlyRate ?? 0} onChange={(e) => setMachineForm({ ...machineForm, hourlyRate: Number(e.target.value) || 0 })} className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-sm font-mono-num" placeholder="0,00" /></div>
+                <p className="text-[10px] text-slate-400 mt-1">Usado para calcular o custo de produção por hora.</p>
               </div>
             </>
           )}

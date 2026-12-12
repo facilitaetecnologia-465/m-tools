@@ -20,7 +20,7 @@ export const OSPrintModal: React.FC<OSPrintModalProps> = ({ os, onClose, initial
   const [selectedParts, setSelectedParts] = useState<string[]>([]);
   const [selectedOperations, setSelectedOperations] = useState<string[]>([]);
   const [includeDrawings, setIncludeDrawings] = useState(true);
-  const [drawingsSeparate, setDrawingsSeparate] = useState(false);
+  const [drawingsSeparate, setDrawingsSeparate] = useState(true);
   const [includeGeneral, setIncludeGeneral] = useState(false);
   const [drawings, setDrawings] = useState<Record<string, RenderedDrawingPage[]>>({});
   const [drawingErrors, setDrawingErrors] = useState<string[]>([]);
@@ -38,7 +38,7 @@ export const OSPrintModal: React.FC<OSPrintModalProps> = ({ os, onClose, initial
     setScope(initialOperationId ? 'operations' : 'parts');
     setSelectedParts(os.parts.filter(p => !initialPartId || p.id === initialPartId).map(p => p.id));
     setSelectedOperations(os.parts.filter(p => !initialPartId || p.id === initialPartId).flatMap(p => p.operations.length ? p.operations.filter(op => !initialOperationId || op.id === initialOperationId).map(op => `${p.id}/${op.id}`) : [p.id]));
-    setIncludeGeneral(false); setIncludeDrawings(true); setDrawingsSeparate(false); setPage(0);
+    setIncludeGeneral(false); setIncludeDrawings(true); setDrawingsSeparate(true); setPage(0);
   }, [os?.id, initialPartId, initialOperationId]);
 
   useEffect(() => {
@@ -134,7 +134,7 @@ export const OSPrintModal: React.FC<OSPrintModalProps> = ({ os, onClose, initial
           {scope === 'parts' || !part.operations.length ? <label className="flex gap-2 text-xs items-start"><input type="checkbox" aria-label={`Imprimir peça ${part.code}`} checked={(scope === 'parts' ? selectedParts : selectedOperations).includes(part.id)} onChange={() => scope === 'parts' ? setSelectedParts(v => toggle(v,part.id)) : setSelectedOperations(v => toggle(v,part.id))} /><span><strong>{part.code} · {part.name}</strong><span className="block text-slate-500 mt-1">{part.operations.length} etapas · {part.drawing ? 'Desenho vinculado' : 'Sem desenho vinculado'}</span></span></label> : <><p className="text-xs font-bold">{part.code} · {part.name}</p>{part.operations.slice().sort((a,b) => a.sequence-b.sequence).map(op => <label key={op.id} className="flex gap-2 items-start text-xs pl-2"><input type="checkbox" aria-label={`Imprimir etapa ${part.code} ${op.sequence}`} checked={selectedOperations.includes(`${part.id}/${op.id}`)} onChange={() => setSelectedOperations(v => toggle(v,`${part.id}/${op.id}`))} /><span>{op.sequence}. {state.operationTypes.find(t => t.id === op.operationTypeId)?.name || 'Operação'}<span className="block text-[10px] text-slate-500">{state.operators.find(o => o.id === op.operatorId)?.name || 'Colaborador a definir'}</span></span></label>)}</>}
         </div>)}</div>
         <label className="flex items-center gap-2 text-xs font-bold"><input type="checkbox" checked={includeDrawings} onChange={e => setIncludeDrawings(e.target.checked)} />Incluir desenho na mesma folha</label>
-        {includeDrawings && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={drawingsSeparate} onChange={e => setDrawingsSeparate(e.target.checked)} />Imprimir desenho anexado em folha separada</label>}
+        {includeDrawings && <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={drawingsSeparate} onChange={e => setDrawingsSeparate(e.target.checked)} />Imprimir desenho anexado em folha separada (recomendado)</label>}
         {os.attachments.length > 0 && <label className="flex items-start gap-2 text-xs"><input type="checkbox" checked={includeGeneral} onChange={e => setIncludeGeneral(e.target.checked)} /><span>Incluir anexos gerais em folhas identificadas<span className="block text-[10px] text-slate-500 mt-1">Anexos gerais não são usados automaticamente como desenho de outra peça.</span></span></label>}
         {missingFiles.length > 0 && <p role="alert" className="p-3 text-xs rounded-xl bg-amber-50 text-amber-900">Não foi possível carregar: {[...new Set(missingFiles.map(a => a.name))].join(', ')}. Reanexe o arquivo na peça ou desmarque a inclusão de desenhos para imprimir apenas as informações.</p>}
         {qrError && <p role="alert" className="text-xs text-red-700">Falha ao gerar os QR Codes. Reabra esta janela.</p>}
