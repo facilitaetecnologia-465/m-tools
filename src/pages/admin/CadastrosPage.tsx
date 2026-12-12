@@ -95,6 +95,7 @@ export const CadastrosPage: React.FC = () => {
     name: '',
     description: '',
     defaultMinutes: 120,
+    machineIds: [],
   });
   const [pauseForm, setPauseForm] = useState<Omit<PauseReason, 'id'> & { id?: string }>({
     name: '',
@@ -152,7 +153,7 @@ export const CadastrosPage: React.FC = () => {
     } else if (tab === 'setores') {
       setSectorForm({ name: '', description: '' });
     } else {
-      setOpTypeForm({ name: '', description: '', defaultMinutes: 120 });
+      setOpTypeForm({ name: '', description: '', defaultMinutes: 120, machineIds: [] });
     }
     setModalOpen(true);
   };
@@ -1171,6 +1172,16 @@ export const CadastrosPage: React.FC = () => {
                   }
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono-num"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Máquinas compatíveis</label>
+                <p className="text-[11px] text-slate-500 mb-2">Se nenhuma for marcada, todas ficam disponíveis.</p>
+                <div className="grid grid-cols-2 gap-2 max-h-44 overflow-y-auto">
+                  {state.machines.filter((m) => m.status !== 'Inativa').map((machine) => {
+                    const selected = (opTypeForm.machineIds || []).includes(machine.id);
+                    return <button key={machine.id} type="button" onClick={() => setOpTypeForm({ ...opTypeForm, machineIds: selected ? (opTypeForm.machineIds || []).filter((id) => id !== machine.id) : [...(opTypeForm.machineIds || []), machine.id] })} className={`p-2 rounded-lg border text-left text-xs font-bold ${selected ? 'bg-blue-50 border-blue-500 text-blue-800' : 'border-slate-200 text-slate-600'}`} aria-pressed={selected}>{selected ? '✓ ' : ''}{machine.code} · {machine.name}</button>;
+                  })}
+                </div>
               </div>
             </>
           )}

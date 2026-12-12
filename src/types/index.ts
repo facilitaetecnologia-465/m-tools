@@ -61,6 +61,7 @@ export interface OperationType {
   name: string;
   description?: string;
   defaultMinutes?: number;
+  machineIds?: string[];
 }
 
 export interface PauseReason {
