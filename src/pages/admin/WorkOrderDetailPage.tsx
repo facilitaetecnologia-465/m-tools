@@ -17,7 +17,8 @@ import {
   Tablet,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { AttachmentMeta, OSStatus } from '../../types';
+import { AttachmentMeta, OSStatus, PartCostType } from '../../types';
+import { generateId } from '../../utils/format';
 import {
   formatCurrency,
   formatDate,
@@ -39,6 +40,7 @@ import {
 import { DrawingViewerModal } from '../../components/drawings/DrawingViewerModal';
 import { AddProductionOperationModal } from '../../components/operator/AddProductionOperationModal';
 import { OSPrintModal } from '../../components/print/OSPrintModal';
+import { Modal } from '../../components/ui/Modal';
 
 export const WorkOrderDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -61,6 +63,10 @@ export const WorkOrderDetailPage: React.FC = () => {
   const [addingPart, setAddingPart] = useState('');
   const [printSelection, setPrintSelection] = useState<{ partId?: string; operationId?: string }>({});
   const [showPrint, setShowPrint] = useState(false);
+  const [costPartId, setCostPartId] = useState('');
+  const [costType, setCostType] = useState<PartCostType>('Matéria-prima');
+  const [costAmount, setCostAmount] = useState('');
+  const [costDescription, setCostDescription] = useState('');
 
   const osTimeLogs = useMemo(
     () => (os ? state.timeLogs.filter((t) => t.osId === os.id) : []),
@@ -128,15 +134,17 @@ export const WorkOrderDetailPage: React.FC = () => {
     setExpandedParts((prev) => ({ ...prev, [partId]: !(prev[partId] ?? true) }));
   };
 
-  const addPartCost = (partId: string) => {
-    const part = os.parts.find((item) => item.id === partId);
-    if (!part) return;
-    const raw = window.prompt(`Custo da peça ${part.code} (R$)`, String(part.estimatedCost || 0));
-    if (raw === null) return;
-    const normalized = raw.replace(/\./g, '').replace(',', '.');
-    const value = Number(normalized);
-    if (!Number.isFinite(value) || value < 0) return;
-    updateWorkOrder({ ...os, parts: os.parts.map((item) => item.id === partId ? { ...item, estimatedCost: value } : item) });
+  const openPartCost = (partId: string) => { setCostPartId(partId); setCostType('Matéria-prima'); setCostAmount(''); setCostDescription(''); };
+  const savePartCost = (event: React.FormEvent) => {
+    event.preventDefault();
+    const value = Number(costAmount.replace(/\./g, '').replace(',', '.'));
+    if (!costPartId || !Number.isFinite(value) || value <= 0) return;
+    updateWorkOrder({ ...os, parts: os.parts.map((part) => {
+      if (part.id !== costPartId) return part;
+      const costItems = [...(part.costItems || []), { id: generateId('pcost'), type: costType, amount: value, description: costDescription.trim() || undefined, createdAt: new Date().toISOString() }];
+      return { ...part, costItems, estimatedCost: costItems.reduce((sum, item) => sum + item.amount, 0) };
+    }) });
+    setCostPartId('');
   };
 
   const openInOperatorMode = (operatorId: string, partId: string, operationId: string) => {
@@ -393,7 +401,7 @@ export const WorkOrderDetailPage: React.FC = () => {
                         <User className="w-3 h-3" /> {partResp?.name || '—'}
                       </span>
                       <span>Prazo: {formatDate(part.dueDate)}</span>
-                      <span className="font-semibold text-violet-700">Custo: {formatCurrency(part.estimatedCost || 0)}</span>
+                      <span className="font-semibold text-violet-700">Custo: {formatCurrency(part.costItems?.length ? part.costItems.reduce((s, item) => s + item.amount, 0) : (part.estimatedCost || 0))}</span>
                     </div>
                   </div>
                 </div>
@@ -403,7 +411,7 @@ export const WorkOrderDetailPage: React.FC = () => {
                   onClick={(e) => e.stopPropagation()}
                 >
                   <button onClick={() => { setPrintSelection({ partId: part.id }); setShowPrint(true); }} className="px-3 py-1.5 rounded-xl border text-xs font-bold text-slate-700">Imprimir peça / QR</button>
-                  <button onClick={() => addPartCost(part.id)} className="px-3 py-1.5 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs font-bold">Adicionar custo</button>
+                  <button onClick={() => openPartCost(part.id)} className="px-3 py-1.5 rounded-xl border border-violet-200 bg-violet-50 text-violet-700 text-xs font-bold">Adicionar custo</button>
                   <button disabled={os.status === 'Concluída' || os.status === 'Cancelada'} onClick={() => setAddingPart(part.id)} className="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-xs font-bold disabled:opacity-40">Acrescentar etapa</button>
                   {part.drawing && (
                     <button
@@ -544,6 +552,16 @@ export const WorkOrderDetailPage: React.FC = () => {
         })}
       </div>
 
+      <Modal open={Boolean(costPartId)} onClose={() => setCostPartId('')} title="Lançar custo da peça" subtitle={os.parts.find((part) => part.id === costPartId)?.code || ''}>
+        <form onSubmit={savePartCost} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <label className="text-xs font-bold text-slate-700">Tipo de custo<select value={costType} onChange={(e) => setCostType(e.target.value as PartCostType)} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 bg-white text-sm"><option>Matéria-prima</option><option>Terceirização</option><option>Mão de obra</option><option>Máquina</option><option>Outros</option></select></label>
+            <label className="text-xs font-bold text-slate-700">Valor do custo<input required type="number" min="0.01" step="0.01" value={costAmount} onChange={(e) => setCostAmount(e.target.value)} placeholder="R$ 0,00" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm font-mono-num" /></label>
+          </div>
+          <label className="text-xs font-bold text-slate-700 block">Descrição / fornecedor (opcional)<input value={costDescription} onChange={(e) => setCostDescription(e.target.value)} placeholder="Ex.: aço H13, tratamento, horas de máquina..." className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" /></label>
+          <button type="submit" className="w-full rounded-xl bg-violet-600 hover:bg-violet-700 text-white py-3 text-sm font-bold">Salvar custo da peça</button>
+        </form>
+      </Modal>
       <DrawingViewerModal
         attachment={viewerAttachment?.meta || null}
         title={viewerAttachment?.title}

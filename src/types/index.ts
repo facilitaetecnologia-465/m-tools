@@ -140,11 +140,21 @@ export interface Part {
   description?: string;
   quantity: number;
   estimatedCost?: number; // Custo direto estimado da peça
+  costItems?: PartCost[];
   operatorId: string; // Responsável principal da peça
   dueDate: string; // YYYY-MM-DD
   status: PartStatus;
   drawing?: AttachmentMeta;
   operations: Operation[];
+}
+
+export type PartCostType = 'Matéria-prima' | 'Terceirização' | 'Mão de obra' | 'Máquina' | 'Outros';
+export interface PartCost {
+  id: string;
+  type: PartCostType;
+  amount: number;
+  description?: string;
+  createdAt: string;
 }
 
 export interface WorkOrder {
