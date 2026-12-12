@@ -262,7 +262,7 @@ const renderOSCard = (os: WorkOrder, compact = false) => {
           <button
             onClick={() => setPrintOs(os)}
             className="p-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
-            title="Imprimir OS e Desenhos"
+            title="Imprimir peças e QR Codes individuais"
           >
             <Printer className="w-3.5 h-3.5" />
           </button>
@@ -572,7 +572,7 @@ return (
                         <button
                           onClick={() => setPrintOs(os)}
                           className="p-2 rounded-lg text-slate-600 hover:bg-slate-200 hover:text-slate-900"
-                          title="Imprimir"
+                          title="Imprimir peças e QR Codes individuais"
                         >
                           <Printer className="w-4 h-4" />
                         </button>

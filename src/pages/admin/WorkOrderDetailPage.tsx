@@ -203,7 +203,7 @@ export const WorkOrderDetailPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0b192c] hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold shadow-sm"
           >
             <Printer className="w-4 h-4" />
-            Imprimir OS / Desenhos
+            Imprimir peças / QR por peça
           </button>
         </div>
       </div>

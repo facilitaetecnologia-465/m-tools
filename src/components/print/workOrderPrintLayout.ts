@@ -17,7 +17,8 @@ export function printUnits(os: WorkOrder, scope: ProductionPrintScope, selected:
 
 export function productionUnitUrl(os: WorkOrder, unit: PrintUnit, origin: string, scope: ProductionPrintScope) {
   const base = origin.replace(/\/$/, '');
-  if (scope === 'operations' && unit.part && unit.operations.length === 1) return `${base}/colaborador/executar/${encodeURIComponent(os.id)}/${encodeURIComponent(unit.part.id)}/${encodeURIComponent(unit.operations[0].id)}`;
+  // O QR é sempre da peça. Mesmo em uma impressão por etapa, o colaborador
+  // deve entrar na peça correta e então escolher/continuar o processo.
   return `${base}/colaborador/ordens/${encodeURIComponent(os.id)}${unit.part ? `/${encodeURIComponent(unit.part.id)}` : ''}`;
 }
 
