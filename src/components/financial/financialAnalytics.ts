@@ -32,12 +32,13 @@ export function buildFinancialAnalytics(state: AppState, matches: (date: string)
     });
     // Explicit salary allocation replaces the workshop estimate, avoiding duplicate labor.
     const laborCost = salaryAllocated > 0 ? salaryAllocated : laborCostEstimated;
-    const totalCost = materialCost + outsourcedCost + otherCosts + laborCost;
+    const partsCost = os.parts.reduce((total, part) => total + (part.estimatedCost || 0), 0);
+    const totalCost = materialCost + outsourcedCost + otherCosts + laborCost + partsCost;
     const plannedRevenue = os.estimatedRevenue ?? revenue;
     const margin = plannedRevenue - totalCost;
     return { os, client: state.clients.find(c => c.id === os.clientId), revenue, received,
       plannedRevenue, materialCost, outsourcedCost, otherCosts, productiveMs, laborCostEstimated,
-      laborCost, salaryAllocated, totalCost, margin, marginPct: plannedRevenue > 0 ? margin / plannedRevenue * 100 : null,
+      laborCost, salaryAllocated, partsCost, totalCost, margin, marginPct: plannedRevenue > 0 ? margin / plannedRevenue * 100 : null,
       contribution: revenue - totalCost };
   });
   const clients = state.clients.map(client => {

@@ -76,6 +76,7 @@ export const WorkOrderDetailPage: React.FC = () => {
     const directCosts = entries
       .filter((f) => f.type === 'Saída')
       .reduce((s, f) => s + f.amount, 0);
+    const partsCost = os.parts.reduce((sum, part) => sum + (part.estimatedCost || 0), 0);
 
     // Estimativa de mão de obra a partir dos apontamentos reais
     const laborEstimated = osTimeLogs.reduce((sum, log) => {
@@ -86,12 +87,13 @@ export const WorkOrderDetailPage: React.FC = () => {
     }, 0);
 
     const plannedRevenue = os.estimatedRevenue || realizedRevenue;
-    const estimatedMargin = plannedRevenue - directCosts - laborEstimated;
+    const estimatedMargin = plannedRevenue - directCosts - laborEstimated - partsCost;
 
     return {
       plannedRevenue,
       realizedRevenue,
       directCosts,
+      partsCost,
       laborEstimated,
       estimatedMargin,
       entriesCount: entries.length,
@@ -309,6 +311,10 @@ export const WorkOrderDetailPage: React.FC = () => {
                   {formatCurrency(osFinancial.laborEstimated)}
                 </span>
               </div>
+              <div className="flex justify-between py-1 border-b border-slate-100">
+                <span className="text-slate-500">Custo estimado das peças</span>
+                <span className="font-bold text-violet-700 font-mono-num">{formatCurrency(osFinancial.partsCost)}</span>
+              </div>
               <div className="flex justify-between pt-1.5 text-sm">
                 <span className="font-bold text-slate-800">Margem Estimada</span>
                 <span
@@ -376,6 +382,7 @@ export const WorkOrderDetailPage: React.FC = () => {
                         <User className="w-3 h-3" /> {partResp?.name || '—'}
                       </span>
                       <span>Prazo: {formatDate(part.dueDate)}</span>
+                      <span className="font-semibold text-violet-700">Custo: {formatCurrency(part.estimatedCost || 0)}</span>
                     </div>
                   </div>
                 </div>

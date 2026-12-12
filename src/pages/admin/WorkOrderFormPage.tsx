@@ -67,6 +67,7 @@ export const WorkOrderFormPage: React.FC = () => {
         name: '',
         description: '',
         quantity: 1,
+        estimatedCost: 0,
         operatorId: '',
         dueDate: defaultDue,
         status: 'Pendente',
@@ -188,6 +189,7 @@ export const WorkOrderFormPage: React.FC = () => {
         name: '',
         description: '',
         quantity: 1,
+        estimatedCost: 0,
         operatorId: responsibleOperatorId || '',
         dueDate: dueDate || defaultDue,
         status: 'Pendente',
@@ -756,6 +758,10 @@ export const WorkOrderFormPage: React.FC = () => {
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm font-mono-num"
                   />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">Custo da peça</label>
+                  <div className="relative"><span className="absolute left-2.5 top-2 text-[11px] text-slate-400">R$</span><input type="number" min="0" step="0.01" value={part.estimatedCost ?? 0} onChange={(e) => updatePartField(part.id, 'estimatedCost', Number(e.target.value) || 0)} className="w-full pl-8 pr-2 py-2 rounded-xl border border-slate-200 text-sm font-mono-num" placeholder="0,00" /></div>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-slate-600 mb-1">

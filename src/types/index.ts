@@ -139,6 +139,7 @@ export interface Part {
   name: string;
   description?: string;
   quantity: number;
+  estimatedCost?: number; // Custo direto estimado da peça
   operatorId: string; // Responsável principal da peça
   dueDate: string; // YYYY-MM-DD
   status: PartStatus;
