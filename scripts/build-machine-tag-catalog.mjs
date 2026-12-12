@@ -1,0 +1,12 @@
+import fs from 'node:fs/promises';
+import QRCode from 'qrcode';
+import { buildMachineTag, TAG_STYLES, tagPageSpec } from '../src/components/print/machineTagLayout.ts';
+import { REFERENCE_TEMPLATES } from '../src/components/print/machineTagReference.ts';
+const origin='http://localhost:5173';
+const result=await fetch(`${origin}/api/state`).then(r=>r.json());
+const machine=result.state.machines.find(m=>m.code===(process.argv[2] || 'CNC-01')) || result.state.machines[0];
+const qr=await QRCode.toDataURL(`${origin}/colaborador?maquina=${encodeURIComponent(machine.id)}`,{width:1000,margin:4,errorCorrectionLevel:'H',color:{dark:'#000000',light:'#ffffff'}});
+const items=REFERENCE_TEMPLATES.map(t=>{const spec=tagPageSpec('landscape',t.id);return `<section class="catalog-item"><h2>${t.name}</h2><div class="canvas" style="height:${spec.height*96/25.4*1.5}px;width:${90*96/25.4*1.5}px">${buildMachineTag(machine,qr,t.id,`${origin}/logo-mandre.png`,'landscape')}</div></section>`;}).join('');
+const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Seis modelos de tags · M.André Tools</title><style>${TAG_STYLES}body{background:#edf0f4;padding:24px;font-family:Arial,sans-serif}main{max-width:1080px;margin:auto}h1{font-size:20px;margin:0 0 8px}p{font-size:12px;color:#526071;margin:0 0 20px}a{color:#075fa8} .catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 30px;align-items:start}.catalog-item{min-width:0}h2{font-size:12px;color:#45576b;margin:0 0 8px}.canvas{position:relative;max-width:100%}.canvas>.reference-tag{transform:scale(1.5);transform-origin:top left;box-shadow:0 5px 12px #17334a20}@media(max-width:900px){.catalog{grid-template-columns:1fr}main{max-width:530px}}@media print{body{padding:0;background:white}.canvas>.reference-tag{box-shadow:none}header{display:none}}</style></head><body><main><header><h1>Modelos de identificação · M.André Tools</h1><p>Seis composições da referência com QR real e dados de ${machine.code}. <a href="${origin}/admin/cadastros">Abrir a seleção e impressão de etiquetas</a></p></header><div class="catalog">${items}</div></main></body></html>`;
+await fs.writeFile(`public/machine-tags/${process.argv[3] || 'catalog.html'}`,html.replaceAll(`${origin}/machine-tags/`,'./'),'utf8');
+console.log('Catálogo criado: http://localhost:5173/machine-tags/catalog.html');

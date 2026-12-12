@@ -1,0 +1,10 @@
+Ferramenta utilizada: image_gen (integrada). PNGs com transparência; sem uso de API ou CLI externa.
+Referência aprovada: approved-reference.jpeg.
+Arquivos finais: public/machine-tags/emblem-print.png e emblem-white.png.
+Os fundos, a tipografia da marca e as molduras são vetores SVG locais; QR e dados são gerados pelo sistema.
+
+Prompt final do emblema preto (edição da primeira geração, com a referência aprovada como segunda imagem):
+Edit image 1, a logo emblem for printing. Image 2 is the approved identity reference: its small M/gear emblems are the target style. Correct only the emblem's visual treatment: REMOVE EVERY halo, outer glow, luminous blue mist, black backdrop, cast shadow, and bevel around the letter. The entire area outside the emblem and the open gear/letter/swoosh gaps must be truly transparent alpha zero. Make the black M flat solid black, without silver 3D extrusion around the M. Preserve the M silhouette, blue partial gear above/left, and blue swoosh around the right. The gear and swoosh may have restrained blue-to-navy metallic shading exactly like the small logos in reference 2, but no neon, no lit backdrop, no smoky background, no glow. Crisp cutout edges suitable for placement on a WHITE paper label. A small, simple, faithful front-facing logo emblem; no text. Real transparent background, not checkerboard artwork. Tightly framed around the emblem with only 3% padding.
+
+Prompt final da variante branca (edição do emblema preto):
+Precise logo variant edit. Image 1 is the existing emblem; preserve its exact composition, shape, blue gear and blue swoosh. Change ONLY the black M into a solid bright silver-WHITE M, as shown on the black header of the upper-right label in reference image 2. The white M must remain clearly visible when placed over a black background. Retain blue gear and blue swoosh, add no background. No typography. No glow, no drop shadow, no mist. Outside the emblem and in its negative spaces must be fully transparent alpha zero. Flat crisp print-ready cutout emblem, not a mockup, real transparent background. Keep same emblem silhouette and framing as image 1.

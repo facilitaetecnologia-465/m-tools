@@ -1,0 +1,40 @@
+import React, { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { FileText, Layers, Plus } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import { AddProductionOperationModal } from '../../components/operator/AddProductionOperationModal';
+import { OperatorFlowModal } from '../../components/operator/OperatorFlowModal';
+import { OSPrintModal } from '../../components/print/OSPrintModal';
+import { DrawingViewerModal } from '../../components/drawings/DrawingViewerModal';
+import { Modal } from '../../components/ui/Modal';
+import { OperationStatusBadge } from '../../components/ui/Badges';
+
+export const OperatorOrderPage: React.FC = () => {
+  const { osId, partId } = useParams();
+  const navigate = useNavigate();
+  const { state } = useApp();
+  const [adding,setAdding] = useState(false);
+  const [showDrawing,setShowDrawing] = useState(false);
+  const [printing,setPrinting] = useState(false);
+  const [flow,setFlow] = useState(false);
+  const [info,setInfo] = useState(false);
+  const os = state.workOrders.find(o=>o.id===osId);
+  const part = os?.parts.find(p=>p.id===partId) || (!partId && os?.parts.length===1 ? os.parts[0] : undefined);
+  if (!os || (partId && !part)) return <div className="p-6 bg-white rounded-xl">OS ou peça não encontrada. <Link to="/colaborador" className="text-blue-700">Voltar à produção</Link></div>;
+  const touch = 'min-h-12 px-4 py-3 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2';
+  const canAdd = os.status!=='Cancelada'&&os.status!=='Concluída';
+  return <div className="max-w-5xl mx-auto space-y-3">
+    <div className="flex flex-wrap items-center justify-between gap-2"><Link to="/colaborador" className={`${touch} border border-slate-200 bg-white text-slate-700`}>← Produção</Link><div className="flex flex-wrap gap-2"><button onClick={()=>setFlow(true)} className={`${touch} bg-white border border-slate-200`}><Layers className="w-4 h-4" />Ver fluxo</button><button onClick={()=>setInfo(true)} className={`${touch} bg-white border border-slate-200`}>Mais opções</button></div></div>
+    <header className="p-4 bg-white rounded-2xl border border-slate-200"><p className="text-xs font-bold text-blue-800">{os.number}{part ? ` · ${part.code} · Qtd. ${part.quantity}` : ''}</p><h1 className="text-xl font-extrabold text-slate-900 mt-2">{part?.name || os.toolName}</h1>{part && <p className="text-xs text-slate-500 mt-1">{os.toolName}</p>}</header>
+    {!part ? <section className="space-y-3"><h2 className="text-sm font-bold text-slate-600">Escolha a peça</h2><div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{os.parts.map(p=><Link key={p.id} to={`/colaborador/ordens/${os.id}/${p.id}`} className="p-4 bg-white border border-slate-200 rounded-2xl hover:border-blue-400"><p className="text-xs text-blue-700 font-bold">{p.code} · Qtd. {p.quantity}</p><h3 className="text-base font-extrabold mt-2">{p.name}</h3><p className="text-xs text-slate-500 mt-2">{p.operations.length ? `${p.operations.filter(op=>op.status==='Concluída').length}/${p.operations.length} etapas concluídas` : 'Sem etapas definidas'} <span className="float-right text-blue-700 font-bold">Abrir →</span></p></Link>)}</div></section> : <>
+      <div className="flex flex-wrap gap-2"><button disabled={!part.drawing} onClick={()=>setShowDrawing(true)} className={`${touch} bg-blue-600 text-white disabled:bg-slate-200 disabled:text-slate-500`}><FileText className="w-4 h-4" />{part.drawing ? 'Ver desenho' : 'Sem desenho'}</button>{canAdd && <button onClick={()=>setAdding(true)} className={`${touch} bg-white border border-slate-200 text-blue-800`}><Plus className="w-4 h-4" />Nova etapa</button>}{os.parts.length>1 && <Link to={`/colaborador/ordens/${os.id}`} className={`${touch} text-slate-500`}>Trocar peça</Link>}</div>
+      {part.description && <details className="bg-white border border-slate-200 rounded-xl p-3"><summary className="cursor-pointer text-xs font-bold text-slate-600">Características e instruções da peça</summary><p className="text-sm whitespace-pre-wrap text-slate-700 mt-3">{part.description}</p></details>}
+      <div className="space-y-2">{part.operations.slice().sort((a,b)=>a.sequence-b.sequence).map(op=><Link key={op.id} to={`/colaborador/executar/${os.id}/${part.id}/${op.id}`} className="flex items-center justify-between gap-3 p-4 rounded-2xl border border-slate-200 bg-white hover:border-blue-400"><div><h2 className="text-base font-extrabold">{op.sequence}. {state.operationTypes.find(t=>t.id===op.operationTypeId)?.name || 'Operação'}</h2><p className="text-xs text-slate-500 mt-1">{state.machines.find(m=>m.id===op.machineId)?.code || 'Máquina a definir'}</p></div><div className="flex flex-col items-end gap-2"><OperationStatusBadge status={op.status} /><span className="text-sm font-bold text-blue-700">Abrir →</span></div></Link>)}{!part.operations.length && <p className="p-6 text-sm text-slate-500 bg-white rounded-xl border border-dashed">Esta peça ainda não tem etapas. Toque em Nova etapa para começar.</p>}</div>
+    </>}
+    <OperatorFlowModal open={flow} onClose={()=>setFlow(false)} os={os} partId={part?.id} />
+    <Modal open={info} onClose={()=>setInfo(false)} title={`Opções · ${os.number}`}><div className="space-y-4"><button onClick={()=>{setInfo(false);setPrinting(true);}} className={`${touch} w-full border border-slate-200`}>{part ? 'Imprimir peça / etapas' : 'Imprimir OS / PDF'}</button>{os.routingOpen && <p className="text-xs text-amber-700">Roteiro em definição.</p>}{os.description && <p className="text-sm whitespace-pre-wrap">{os.description}</p>}{os.notes && <p className="text-sm whitespace-pre-wrap">{os.notes}</p>}</div></Modal>
+    <AddProductionOperationModal compact open={adding} osId={os.id} partId={part?.id} onClose={()=>setAdding(false)} onAdded={(orderId,pieceId,operationId)=>navigate(`/colaborador/executar/${orderId}/${pieceId}/${operationId}`)} />
+    <DrawingViewerModal attachment={showDrawing ? part?.drawing || null : null} onClose={()=>setShowDrawing(false)} />
+    <OSPrintModal os={printing ? os : null} initialPartId={part?.id} onClose={()=>setPrinting(false)} />
+  </div>;
+};

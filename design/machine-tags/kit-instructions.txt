@@ -1,0 +1,16 @@
+KIT DE TAGS DE MÁQUINAS - M.ANDRÉ TOOLS
+
+Os seis modelos correspondem às seis posições da referência aprovada.
+As artes de fundo estão em reference-1.svg até reference-6.svg.
+Os arquivos com sufixo -portrait são adaptações verticais.
+Logos prontas: brand-horizontal.svg, brand-white.svg, brand-vertical.svg e brand-stacked.svg.
+Os PNGs emblem-print.png e emblem-white.png têm transparência.
+Os SVGs de logo incorporam os emblemas e funcionam sem arquivos externos.
+
+Abra catalog.html para conferir os seis modelos. O catálogo é um exemplo da CNC-01.
+Para imprimir máquinas diferentes, use Cadastros > Imprimir QR Codes no sistema.
+Os dados e QR reais são inseridos pelo sistema, não estão fixos nas artes de fundo.
+Gere os QRs a partir do endereço da rede acessível aos tablets.
+
+Impressão: A4, escala 100%, gráficos de fundo ativos e sem cabeçalhos/rodapés do navegador.
+A referência aprovada e os prompts das imagens estão na pasta documentacao deste kit.
