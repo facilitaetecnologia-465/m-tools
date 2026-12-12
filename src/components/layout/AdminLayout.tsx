@@ -20,6 +20,7 @@ import {
   UserCheck,
   Clock3,
   FileText,
+  Settings,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { isOSOverdue } from '../../utils/format';
@@ -75,6 +76,12 @@ const navItems = [
     label: 'Cadastros',
     subtitle: 'Máquinas e operadores com foto, clientes e tipos de operação.',
     icon: Database,
+  },
+  {
+    to: '/admin/configuracoes',
+    label: 'Configurações',
+    subtitle: 'Backups e limpeza segura dos dados operacionais.',
+    icon: Settings,
   },
 ];
 

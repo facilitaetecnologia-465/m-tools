@@ -53,6 +53,7 @@ interface AppContextValue {
   addToast: (toast: Omit<ToastMessage, 'id'>) => void;
   removeToast: (id: string) => void;
   resetDemoData: () => void;
+  clearDataScope: (scope: DataResetScope) => void;
   exportBackupJson: () => void;
   importBackupJson: (jsonText: string) => boolean;
   setDefaultHourlyRate: (rate: number) => void;
@@ -118,6 +119,8 @@ interface AppContextValue {
   saveSector: (sector: Omit<Sector, 'id'> & { id?: string }) => void;
   deleteSector: (id: string) => void;
 }
+
+export type DataResetScope = 'workOrders' | 'financial' | 'inventory' | 'hr' | 'catalogs' | 'all';
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -318,6 +321,37 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       title: 'Base demonstrativa restaurada',
       description: 'Todos os dados iniciais foram recarregados com sucesso.',
     });
+  }, [addToast]);
+
+  const clearDataScope = useCallback((scope: DataResetScope) => {
+    setState((prev) => {
+      const next = { ...prev };
+      if (scope === 'workOrders' || scope === 'all') {
+        next.workOrders = [];
+        next.timeLogs = [];
+      }
+      if (scope === 'financial' || scope === 'all') next.financialEntries = [];
+      if (scope === 'inventory' || scope === 'all') {
+        next.inventoryItems = [];
+        next.inventoryMovements = [];
+      }
+      if (scope === 'hr' || scope === 'all') {
+        next.operators = [];
+        next.workShifts = [];
+        next.timesheetRecords = [];
+        next.ignoredTimeclockIds = [];
+      }
+      if (scope === 'catalogs' || scope === 'all') {
+        next.clients = [];
+        next.machines = [];
+        next.operationTypes = [];
+        next.pauseReasons = [];
+        next.suppliers = [];
+        next.sectors = [];
+      }
+      return next;
+    });
+    addToast({ type: 'success', title: 'Dados removidos', description: 'A limpeza foi salva no banco Neon.' });
   }, [addToast]);
 
   const exportBackupJson = useCallback(() => {
@@ -1383,6 +1417,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         addToast,
         removeToast,
         resetDemoData,
+        clearDataScope,
         exportBackupJson,
         importBackupJson,
         setDefaultHourlyRate,

@@ -38,6 +38,7 @@ const ReportsPage = lazy(() =>
 const CadastrosPage = lazy(() =>
   import('./pages/admin/CadastrosPage').then((m) => ({ default: m.CadastrosPage }))
 );
+const SettingsPage = lazy(() => import('./pages/admin/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 const OperatorOrderPage = lazy(() => import('./pages/operator/OperatorOrderPage').then(m => ({ default: m.OperatorOrderPage })));
 
@@ -94,6 +95,7 @@ const AppRoutes: React.FC = () => {
             <Route path="rh" element={<HRPage />} />
             <Route path="relatorios" element={<ReportsPage />} />
             <Route path="cadastros" element={<CadastrosPage />} />
+            <Route path="configuracoes" element={<SettingsPage />} />
             </Route>
           </Route>
 
