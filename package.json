@@ -11,6 +11,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@neon/config": "^1.14.20",
+    "@neon/env": "^2.1.23",
     "@neondatabase/serverless": "^1.2.2",
     "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.511.0",

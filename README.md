@@ -5,17 +5,25 @@ Aplicação web para ordens de serviço, produção, apontamentos, financeiro, e
 ## Desenvolvimento local
 
 1. Instale Node.js 22 ou superior.
-2. Copie `.env.example` para `.env`.
+2. Instale/autentique a CLI Neon e vincule o projeto:
+
+```bash
+npm i -g neon@latest
+neon login
+neon link --org-id org-twilight-cake-06487971 --project-id steep-sunset-40320122 --branch production -y
+neon env pull --file .env.local
+```
+
 3. Gere o hash da senha administrativa:
 
 ```bash
 node scripts/create-admin-password.mjs "troque-esta-senha"
 ```
 
-4. Preencha `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `SESSION_SECRET` e `DATABASE_URL` no `.env`.
+4. Acrescente `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH` e `SESSION_SECRET` ao `.env.local` gerado pelo Neon.
 5. Execute `npm install` e `npm run dev`.
 
-Sem `DATABASE_URL`, o servidor usa o SQLite local apenas como fallback de desenvolvimento. Com `DATABASE_URL`, a primeira inicialização migra automaticamente o estado local existente para a tabela `app_state` do Neon e passa a salvar no PostgreSQL.
+Sem `DATABASE_URL`, o servidor usa o SQLite local apenas como fallback de desenvolvimento. Com `DATABASE_URL`, a primeira inicialização migra automaticamente o estado local existente para a tabela `app_state` do Neon e passa a salvar no PostgreSQL. O servidor carrega `.env.local`/`.env` no desenvolvimento; em produção, prefira secrets injetados pelo provedor.
 
 ## Neon
 

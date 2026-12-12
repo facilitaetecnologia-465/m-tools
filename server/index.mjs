@@ -1,10 +1,17 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { loadEnvFile } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { ensureNeonSchema, neonEnabled, readNeonState, saveNeonState } from './neonStore.mjs';
 import { clearSession, createSession, getSession, requireAdmin, verifyPassword } from './auth.mjs';
+
+try {
+  loadEnvFile('.env.local');
+} catch {
+  try { loadEnvFile('.env'); } catch { /* ambiente de produção injeta as variáveis diretamente */ }
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
