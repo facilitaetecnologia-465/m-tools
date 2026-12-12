@@ -4,7 +4,7 @@ import path from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { ensureNeonSchema, neonEnabled, readNeonState, saveNeonState } from './neonStore.mjs';
+import { ensureNeonSchema, neonEnabled, readNeonState, saveNeonState, readNeonAttachment, saveNeonAttachment } from './neonStore.mjs';
 import { clearSession, createSession, getSession, requireAdmin, verifyPassword } from './auth.mjs';
 
 try {
@@ -328,6 +328,11 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
+function sendBinary(res, status, data, mimeType, name) {
+  res.writeHead(status, { 'Content-Type': mimeType || 'application/octet-stream', 'Content-Length': data.length, 'Content-Disposition': `inline; filename="${String(name || 'anexo').replace(/"/g, '')}"`, 'Cache-Control': 'private, max-age=3600' });
+  res.end(data);
+}
+
 async function readStorageState() {
   if (neonEnabled()) return await readNeonState();
   return readFullStateFromSqlite();
@@ -367,6 +372,15 @@ function readBody(req) {
     const chunks = [];
     req.on('data', (chunk) => chunks.push(chunk));
     req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function readBuffer(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
@@ -419,6 +433,21 @@ export async function handleRequest(req, res) {
         dbPath: neonEnabled() ? 'Neon DATABASE_URL' : DB_PATH,
         counts,
       });
+    }
+
+    const attachmentMatch = url.pathname.match(/^\/api\/attachments\/([^/]+)$/);
+    if (attachmentMatch && req.method === 'GET') {
+      const attachment = await readNeonAttachment(decodeURIComponent(attachmentMatch[1]));
+      if (!attachment) return sendJson(res, 404, { error: 'Arquivo não encontrado' });
+      return sendBinary(res, 200, Buffer.from(attachment.data), attachment.mime_type, attachment.name);
+    }
+
+    if (attachmentMatch && req.method === 'PUT') {
+      if (!requireAdmin(req, res)) return;
+      const data = await readBuffer(req);
+      if (data.length > 15 * 1024 * 1024) return sendJson(res, 413, { error: 'Arquivo excede 15 MB' });
+      await saveNeonAttachment({ id: decodeURIComponent(attachmentMatch[1]), name: String(req.headers['x-file-name'] || 'anexo'), mimeType: String(req.headers['content-type'] || 'application/octet-stream'), data });
+      return sendJson(res, 200, { ok: true });
     }
 
     if (req.method === 'GET' && url.pathname === '/api/state') {

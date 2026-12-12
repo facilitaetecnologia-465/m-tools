@@ -58,6 +58,9 @@ export async function saveAttachmentBlob(
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+  try {
+    await fetch(`/api/attachments/${encodeURIComponent(id)}`, { method: 'PUT', headers: { 'Content-Type': mimeType, 'X-File-Name': name }, body: await file.arrayBuffer(), credentials: 'same-origin' });
+  } catch { /* mantém o cache local quando estiver offline */ }
 }
 
 export async function getAttachmentRecord(id: string): Promise<StoredFileRecord | null> {
@@ -66,7 +69,16 @@ export async function getAttachmentRecord(id: string): Promise<StoredFileRecord 
     const tx = db.transaction(STORE_NAME, 'readonly');
     const store = tx.objectStore(STORE_NAME);
     const req = store.get(id);
-    req.onsuccess = () => resolve((req.result as StoredFileRecord) || null);
+    req.onsuccess = async () => {
+      const local = (req.result as StoredFileRecord) || null;
+      if (local) return resolve(local);
+      try {
+        const response = await fetch(`/api/attachments/${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+        if (!response.ok) return resolve(null);
+        const blob = await response.blob();
+        resolve({ id, name: response.headers.get('content-disposition')?.match(/filename="?([^";]+)"?/)?.[1] || 'desenho', mimeType: blob.type, size: blob.size, blob, createdAt: new Date().toISOString() });
+      } catch { resolve(null); }
+    };
     req.onerror = () => reject(req.error);
   });
 }

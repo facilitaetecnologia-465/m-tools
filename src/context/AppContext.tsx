@@ -72,6 +72,7 @@ interface AppContextValue {
   pauseOperation: (logId: string, reason?: string) => { ok: boolean; message: string };
   resumeOperation: (logId: string) => { ok: boolean; message: string };
   finishOperation: (logId: string, notes?: string) => { ok: boolean; message: string };
+  finishPart: (osId: string, partId: string) => { ok: boolean; message: string };
   getActiveLogForOperation: (operationId: string) => TimeLog | undefined;
 
   // Financial
@@ -738,6 +739,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
     [state.timeLogs, addToast]
   );
+
+  const finishPart = useCallback((osId: string, partId: string) => {
+    const order = state.workOrders.find((item) => item.id === osId);
+    const target = order?.parts.find((item) => item.id === partId);
+    if (!target) return { ok: false, message: 'Peça não encontrada.' };
+    if (target.status === 'Concluída') return { ok: false, message: 'Peça já concluída.' };
+    setState((prev) => ({
+      ...prev,
+      workOrders: prev.workOrders.map((os) => os.id !== osId ? os : recalculateWorkOrderStatuses({
+        ...os,
+        parts: os.parts.map((part) => part.id !== partId ? part : { ...part, status: 'Concluída', operations: part.operations.map((op) => ({ ...op, status: 'Concluída' })) }),
+      })),
+    }));
+    addToast({ type: 'success', title: 'Peça finalizada', description: `${target.code} foi marcada como concluída.` });
+    return { ok: true, message: 'Peça finalizada.' };
+  }, [state.workOrders, addToast]);
 
   // Financial
   const addFinancialEntry = useCallback(
@@ -1431,6 +1448,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         pauseOperation,
         resumeOperation,
         finishOperation,
+        finishPart,
         getActiveLogForOperation,
         addFinancialEntry,
         updateFinancialEntry,

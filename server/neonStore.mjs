@@ -33,6 +33,32 @@ export async function ensureNeonSchema() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
     )
   `;
+  await db`
+    CREATE TABLE IF NOT EXISTS app_attachments (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      size INTEGER NOT NULL,
+      data BYTEA NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `;
+}
+
+export async function saveNeonAttachment({ id, name, mimeType, data }) {
+  if (!neonEnabled()) return false;
+  await client()`
+    INSERT INTO app_attachments (id, name, mime_type, size, data)
+    VALUES (${id}, ${name}, ${mimeType}, ${data.length}, ${data})
+    ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, mime_type = EXCLUDED.mime_type, size = EXCLUDED.size, data = EXCLUDED.data
+  `;
+  return true;
+}
+
+export async function readNeonAttachment(id) {
+  if (!neonEnabled()) return null;
+  const rows = await client()`SELECT id, name, mime_type, size, data, created_at FROM app_attachments WHERE id = ${id}`;
+  return rows[0] || null;
 }
 
 export async function readNeonState() {
