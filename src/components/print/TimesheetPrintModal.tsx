@@ -58,11 +58,11 @@ export const TimesheetPrintModal: React.FC<TimesheetPrintModalProps> = ({
   }, [month, records]);
 
   const [salaryRate, setSalaryRate] = useState<number>(operator?.salaryHourlyRate ?? 30);
-  const [overtimePct, setOvertimePct] = useState<number>(operator?.overtimePercentage ?? 50);
+  const [overtimePct, setOvertimePct] = useState<number>(operator?.contractType === 'PJ' ? 0 : (operator?.overtimePercentage ?? 50));
 
   useEffect(() => {
     setSalaryRate(operator?.salaryHourlyRate ?? 30);
-    setOvertimePct(operator?.overtimePercentage ?? 50);
+    setOvertimePct(operator?.contractType === 'PJ' ? 0 : (operator?.overtimePercentage ?? 50));
   }, [operator, open]);
 
   const [yearNum, monthNum] = resolvedMonth.split('-').map(Number);
@@ -96,7 +96,7 @@ export const TimesheetPrintModal: React.FC<TimesheetPrintModalProps> = ({
       const rec = byDate.get(dateStr);
 
       if (rec) {
-        const ot = Math.max(0, rec.overtimeHours || 0);
+        const ot = operator?.contractType === 'PJ' ? 0 : Math.max(0, rec.overtimeHours || 0);
         const total = Math.max(0, rec.workedHours || 0);
         const normal = rec.absence ? 0 : Math.max(0, total - ot);
         rows.push({

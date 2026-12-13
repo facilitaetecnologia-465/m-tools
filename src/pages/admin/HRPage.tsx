@@ -248,8 +248,9 @@ export const HRPage: React.FC = () => {
       } else {
         item.daysWorked += 1;
         item.totalHours += r.workedHours;
-        item.overtimeHours += r.overtimeHours;
-        if ((r.lateMinutes || 0) > 0) {
+        const isPJ = item.operator?.contractType === 'PJ';
+        item.overtimeHours += isPJ ? 0 : r.overtimeHours;
+        if (!isPJ && (r.lateMinutes || 0) > 0) {
           item.lateCount += 1;
           item.lateMinutesTotal += r.lateMinutes || 0;
         }
