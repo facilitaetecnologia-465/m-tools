@@ -134,11 +134,8 @@ export const HRPage: React.FC = () => {
   );
   const [printTargetBadge, setPrintTargetBadge] = useState<string | null>(null);
 
-  // Mês de referência para o Calendário Mensal e Impressão A4 (sincronizado com o filtro global do Header!)
-  const latestTimesheetMonth = useMemo(() => {
-    const dates = state.timesheetRecords.map((r) => r.date.slice(0, 7)).sort().reverse();
-    return dates[0] || new Date().toISOString().slice(0, 7);
-  }, [state.timesheetRecords]);
+  // Mês de referência para o Calendário Mensal e Impressão A4 (por padrão abre no mês atual)
+  const currentMonthKey = new Date().toLocaleDateString('sv-SE').slice(0, 7);
 
   const monthFilter = useMemo(() => {
     if (dateFilter.mode === 'month' && dateFilter.month) return dateFilter.month;
@@ -153,8 +150,8 @@ export const HRPage: React.FC = () => {
     if (dateFilter.mode === 'range' && dateFilter.startDate) {
       return dateFilter.startDate.slice(0, 7);
     }
-    return latestTimesheetMonth;
-  }, [dateFilter, state.timesheetRecords, latestTimesheetMonth]);
+    return currentMonthKey;
+  }, [dateFilter, state.timesheetRecords, currentMonthKey]);
 
   const setMonthFilter = (nextMonth: string) => {
     setDateFilter({ mode: 'month', month: nextMonth });
