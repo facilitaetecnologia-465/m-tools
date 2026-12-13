@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
 import { ensureNeonSchema, neonEnabled, readNeonState, saveNeonState, readNeonAttachment, saveNeonAttachment } from './neonStore.mjs';
 import { clearSession, createSession, getSession, requireAdmin, verifyPassword } from './auth.mjs';
 
@@ -22,82 +21,91 @@ const PORT = Number(process.env.API_PORT || 3001);
 
 const ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 
-if (!fs.existsSync(DATA_DIR)) {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+let sqliteDb = null;
+
+async function getSqliteDb() {
+  if (sqliteDb) return sqliteDb;
+  const { DatabaseSync } = await import('node:sqlite');
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  const db = new DatabaseSync(DB_PATH);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
+
+  // Tabelas relacionais principais (RH & Ponto normalizados + módulos ERP)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS work_shifts (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      start_time TEXT NOT NULL,
+      lunch_start TEXT,
+      lunch_end TEXT,
+      end_time TEXT NOT NULL,
+      daily_hours REAL NOT NULL,
+      tolerance_minutes INTEGER NOT NULL DEFAULT 10,
+      work_days_json TEXT NOT NULL,
+      color TEXT NOT NULL DEFAULT 'blue',
+      notes TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS operators (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      badge TEXT NOT NULL,
+      timeclock_id TEXT,
+      role TEXT NOT NULL,
+      sector TEXT,
+      shift_id TEXT,
+      contract_type TEXT,
+      admission_date TEXT,
+      phone TEXT,
+      hourly_rate REAL NOT NULL DEFAULT 88,
+      salary_hourly_rate REAL,
+      overtime_percentage REAL,
+      image_url TEXT,
+      status TEXT NOT NULL DEFAULT 'Ativo'
+    );
+
+    CREATE TABLE IF NOT EXISTS timesheet_records (
+      id TEXT PRIMARY KEY,
+      badge TEXT NOT NULL,
+      timeclock_id TEXT,
+      employee_name TEXT NOT NULL,
+      date TEXT NOT NULL,
+      clock_in TEXT,
+      clock_out TEXT,
+      punches_json TEXT,
+      lunch_minutes INTEGER,
+      worked_hours REAL NOT NULL DEFAULT 0,
+      overtime_hours REAL NOT NULL DEFAULT 0,
+      late_minutes INTEGER DEFAULT 0,
+      absence INTEGER NOT NULL DEFAULT 0,
+      inconsistent INTEGER NOT NULL DEFAULT 0,
+      notes TEXT,
+      source TEXT DEFAULT 'txt'
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_timesheet_badge_date ON timesheet_records(badge, date);
+    CREATE INDEX IF NOT EXISTS idx_timesheet_date ON timesheet_records(date);
+
+    CREATE TABLE IF NOT EXISTS ignored_timeclock_ids (
+      timeclock_id TEXT PRIMARY KEY
+    );
+
+    CREATE TABLE IF NOT EXISTS app_modules (
+      key TEXT PRIMARY KEY,
+      value_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+  `);
+
+  sqliteDb = db;
+  return db;
 }
 
-const db = new DatabaseSync(DB_PATH);
-db.exec('PRAGMA journal_mode = WAL;');
-db.exec('PRAGMA foreign_keys = ON;');
-
-// Tabelas relacionais principais (RH & Ponto normalizados + módulos ERP)
-db.exec(`
-  CREATE TABLE IF NOT EXISTS work_shifts (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    start_time TEXT NOT NULL,
-    lunch_start TEXT,
-    lunch_end TEXT,
-    end_time TEXT NOT NULL,
-    daily_hours REAL NOT NULL,
-    tolerance_minutes INTEGER NOT NULL DEFAULT 10,
-    work_days_json TEXT NOT NULL,
-    color TEXT NOT NULL DEFAULT 'blue',
-    notes TEXT
-  );
-
-  CREATE TABLE IF NOT EXISTS operators (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    badge TEXT NOT NULL,
-    timeclock_id TEXT,
-    role TEXT NOT NULL,
-    sector TEXT,
-    shift_id TEXT,
-    contract_type TEXT,
-    admission_date TEXT,
-    phone TEXT,
-    hourly_rate REAL NOT NULL DEFAULT 88,
-    salary_hourly_rate REAL,
-    overtime_percentage REAL,
-    image_url TEXT,
-    status TEXT NOT NULL DEFAULT 'Ativo'
-  );
-
-  CREATE TABLE IF NOT EXISTS timesheet_records (
-    id TEXT PRIMARY KEY,
-    badge TEXT NOT NULL,
-    timeclock_id TEXT,
-    employee_name TEXT NOT NULL,
-    date TEXT NOT NULL,
-    clock_in TEXT,
-    clock_out TEXT,
-    punches_json TEXT,
-    lunch_minutes INTEGER,
-    worked_hours REAL NOT NULL DEFAULT 0,
-    overtime_hours REAL NOT NULL DEFAULT 0,
-    late_minutes INTEGER DEFAULT 0,
-    absence INTEGER NOT NULL DEFAULT 0,
-    inconsistent INTEGER NOT NULL DEFAULT 0,
-    notes TEXT,
-    source TEXT DEFAULT 'txt'
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_timesheet_badge_date ON timesheet_records(badge, date);
-  CREATE INDEX IF NOT EXISTS idx_timesheet_date ON timesheet_records(date);
-
-  CREATE TABLE IF NOT EXISTS ignored_timeclock_ids (
-    timeclock_id TEXT PRIMARY KEY
-  );
-
-  CREATE TABLE IF NOT EXISTS app_modules (
-    key TEXT PRIMARY KEY,
-    value_json TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-`);
-
-function readFullStateFromSqlite() {
+async function readFullStateFromSqlite() {
+  const db = await getSqliteDb();
   const initializedRow = db
     .prepare(`SELECT value_json FROM app_modules WHERE key = 'initialized'`)
     .get();
@@ -190,7 +198,8 @@ function readFullStateFromSqlite() {
   };
 }
 
-function saveFullStateToSqlite(state) {
+async function saveFullStateToSqlite(state) {
+  const db = await getSqliteDb();
   const now = new Date().toISOString();
   db.exec('BEGIN TRANSACTION');
   try {
@@ -335,12 +344,12 @@ function sendBinary(res, status, data, mimeType, name) {
 
 async function readStorageState() {
   if (neonEnabled()) return await readNeonState();
-  return readFullStateFromSqlite();
+  return await readFullStateFromSqlite();
 }
 
 async function saveStorageState(state) {
   if (neonEnabled()) return await saveNeonState(state);
-  saveFullStateToSqlite(state);
+  await saveFullStateToSqlite(state);
   return true;
 }
 
@@ -422,11 +431,15 @@ export async function handleRequest(req, res) {
     }
 
     if (req.method === 'GET' && url.pathname === '/api/health') {
-      const counts = {
-        operators: db.prepare('SELECT COUNT(*) as c FROM operators').get().c,
-        workShifts: db.prepare('SELECT COUNT(*) as c FROM work_shifts').get().c,
-        timesheetRecords: db.prepare('SELECT COUNT(*) as c FROM timesheet_records').get().c,
-      };
+      let counts = null;
+      if (!neonEnabled()) {
+        const db = await getSqliteDb();
+        counts = {
+          operators: db.prepare('SELECT COUNT(*) as c FROM operators').get().c,
+          workShifts: db.prepare('SELECT COUNT(*) as c FROM work_shifts').get().c,
+          timesheetRecords: db.prepare('SELECT COUNT(*) as c FROM timesheet_records').get().c,
+        };
+      }
       return sendJson(res, 200, {
         ok: true,
         engine: neonEnabled() ? 'Neon PostgreSQL' : 'SQLite (fallback local)',
@@ -487,10 +500,10 @@ export async function handleRequest(req, res) {
 
 const ready = ensureNeonSchema()
   .then(() => {
-    if (neonEnabled()) {
+    if (neonEnabled() && !process.env.VERCEL) {
       return readNeonState().then(async (remote) => {
         if (!remote) {
-          const local = readFullStateFromSqlite();
+          const local = await readFullStateFromSqlite();
           if (local) {
             await saveNeonState(local);
             console.log('[M.André ERP] Estado SQLite migrado para o Neon.');
