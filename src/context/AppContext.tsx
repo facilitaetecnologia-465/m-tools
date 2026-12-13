@@ -205,7 +205,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   useEffect(() => {
-    ensureDemoBlueprintsInDb();
     let cancelled = false;
 
     async function bootstrapStorage() {

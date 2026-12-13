@@ -38,6 +38,9 @@ const ReportsPage = lazy(() =>
 const CadastrosPage = lazy(() =>
   import('./pages/admin/CadastrosPage').then((m) => ({ default: m.CadastrosPage }))
 );
+const MachinesPage = lazy(() =>
+  import('./pages/admin/MachinesPage').then((m) => ({ default: m.MachinesPage }))
+);
 const SettingsPage = lazy(() => import('./pages/admin/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 const OperatorOrderPage = lazy(() => import('./pages/operator/OperatorOrderPage').then(m => ({ default: m.OperatorOrderPage })));
@@ -90,6 +93,7 @@ const AppRoutes: React.FC = () => {
             <Route path="ordens-servico/:id" element={<WorkOrderDetailPage />} />
             <Route path="ordens-servico/:id/editar" element={<WorkOrderFormPage />} />
             <Route path="apontamentos" element={<TimeLogsAdminPage />} />
+            <Route path="maquinas" element={<MachinesPage />} />
             <Route path="financeiro" element={<FinancialPage />} />
             <Route path="estoque" element={<InventoryPage />} />
             <Route path="rh" element={<HRPage />} />

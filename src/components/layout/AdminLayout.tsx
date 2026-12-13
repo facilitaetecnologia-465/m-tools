@@ -21,6 +21,7 @@ import {
   Clock3,
   FileText,
   Settings,
+  Factory,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { isOSOverdue } from '../../utils/format';
@@ -46,6 +47,12 @@ const navItems = [
     label: 'Apontamentos',
     subtitle: 'Inteligência de produção por linha, máquina e colaborador.',
     icon: Timer,
+  },
+  {
+    to: '/admin/maquinas',
+    label: 'Máquinas',
+    subtitle: 'Utilização diária, operadores e ordens produzidas por máquina.',
+    icon: Factory,
   },
   {
     to: '/admin/financeiro',

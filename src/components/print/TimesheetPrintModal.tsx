@@ -188,8 +188,7 @@ export const TimesheetPrintModal: React.FC<TimesheetPrintModalProps> = ({
           <tr class="${rowClass}">
             <td class="c mono bold">${String(row.day).padStart(2, '0')}</td>
             <td class="c">${row.weekday}</td>
-            <td class="c mono">${row.record?.clockIn || '—'}</td>
-            <td class="c mono">${row.record?.clockOut || '—'}</td>
+            <td class="c mono punches">${escapeHtml((row.record?.punches?.length ? row.record.punches : [row.record?.clockIn, row.record?.clockOut]).filter(Boolean).join(' · ') || '—')}</td>
             <td class="r mono">${row.normalHours > 0 ? formatHoursDecimal(row.normalHours) : '—'}</td>
             <td class="r mono ${row.overtimeHours > 0 ? 'ot-val' : ''}">${
           row.overtimeHours > 0 ? formatHoursDecimal(row.overtimeHours) : '—'
@@ -485,8 +484,7 @@ export const TimesheetPrintModal: React.FC<TimesheetPrintModalProps> = ({
       <tr>
         <th style="width:7%;">Dia</th>
         <th style="width:8%;">Sem.</th>
-        <th style="width:13%;">Entrada</th>
-        <th style="width:13%;">Saída</th>
+        <th style="width:26%;">Batidas do dia</th>
         <th style="width:14%;text-align:right;">H. Normais</th>
         <th style="width:14%;text-align:right;">H. Extras</th>
         <th style="width:14%;text-align:right;">Total Dia</th>
@@ -760,8 +758,7 @@ export const TimesheetPrintModal: React.FC<TimesheetPrintModalProps> = ({
                   <tr className="bg-slate-800 text-white">
                     <th className="py-1 px-1.5 text-center">Dia</th>
                     <th className="py-1 px-1.5 text-center">Sem.</th>
-                    <th className="py-1 px-1.5 text-center">Entrada</th>
-                    <th className="py-1 px-1.5 text-center">Saída</th>
+                    <th className="py-1 px-1.5 text-center">Batidas do dia</th>
                     <th className="py-1 px-1.5 text-right">H. Normais</th>
                     <th className="py-1 px-1.5 text-right">H. Extras</th>
                     <th className="py-1 px-1.5 text-right">Total</th>
@@ -787,10 +784,7 @@ export const TimesheetPrintModal: React.FC<TimesheetPrintModalProps> = ({
                       </td>
                       <td className="py-0.5 px-1.5 text-center">{row.weekday}</td>
                       <td className="py-0.5 px-1.5 text-center font-mono-num">
-                        {row.record?.clockIn || '—'}
-                      </td>
-                      <td className="py-0.5 px-1.5 text-center font-mono-num">
-                        {row.record?.clockOut || '—'}
+                        {(row.record?.punches?.length ? row.record.punches : [row.record?.clockIn, row.record?.clockOut]).filter(Boolean).join(' · ') || '—'}
                       </td>
                       <td className="py-0.5 px-1.5 text-right font-mono-num">
                         {row.normalHours > 0 ? formatHoursDecimal(row.normalHours) : '—'}

@@ -65,6 +65,19 @@ function formatMonthLabel(yyyyMm: string): string {
   return `${name}/${y}`;
 }
 
+function minutesFromTime(value: string): number | null {
+  const match = value.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function calculateWorkedMinutes(punches: string[], clockIn: string, clockOut: string): number {
+  const values = (punches.length ? punches : [clockIn, clockOut]).map(minutesFromTime).filter((v): v is number => v !== null);
+  let total = 0;
+  for (let i = 0; i + 1 < values.length; i += 2) total += Math.max(0, values[i + 1] - values[i]);
+  return total;
+}
+
 export const HRPage: React.FC = () => {
   const {
     state,
@@ -174,7 +187,7 @@ export const HRPage: React.FC = () => {
 
     state.operators.forEach((op) => {
       const rate = op.salaryHourlyRate ?? 30;
-      const pct = op.overtimePercentage ?? 50;
+      const pct = op.contractType === 'PJ' ? 0 : (op.overtimePercentage ?? 50);
       map.set(op.badge, {
         badge: op.badge,
         employeeName: op.name,
@@ -347,6 +360,16 @@ export const HRPage: React.FC = () => {
       .map((p) => p.trim())
       .filter((p) => /^\d{1,2}:\d{2}$/.test(p));
 
+    const operator = emp?.operator;
+    const shift = operator?.shiftId ? state.workShifts.find((item) => item.id === operator.shiftId) : undefined;
+    const workedMinutes = dayForm.absence ? 0 : calculateWorkedMinutes(punches, dayForm.clockIn, dayForm.clockOut);
+    const workedHours = workedMinutes / 60;
+    const overtimeHours = operator?.contractType === 'PJ' ? 0 : Math.max(0, workedHours - (shift?.dailyHours || 0));
+    const shiftStart = shift ? minutesFromTime(shift.startTime) : null;
+    const firstPunch = punches[0] || dayForm.clockIn;
+    const lateMinutes = operator?.contractType === 'PJ' || shiftStart === null || minutesFromTime(firstPunch) === null
+      ? 0
+      : Math.max(0, (minutesFromTime(firstPunch) as number) - shiftStart - (shift?.toleranceMinutes || 0));
     saveTimesheetRecord({
       id: dayForm.id,
       badge: dayForm.badge,
@@ -356,9 +379,9 @@ export const HRPage: React.FC = () => {
       clockIn: dayForm.absence ? '' : dayForm.clockIn,
       clockOut: dayForm.absence ? '' : dayForm.clockOut,
       punches: dayForm.absence ? [] : punches.length > 0 ? punches : undefined,
-      workedHours: dayForm.absence ? 0 : Number(dayForm.workedHours) || 0,
-      overtimeHours: dayForm.absence ? 0 : Number(dayForm.overtimeHours) || 0,
-      lateMinutes: dayForm.absence ? 0 : Number(dayForm.lateMinutes) || 0,
+      workedHours,
+      overtimeHours,
+      lateMinutes,
       absence: dayForm.absence,
       inconsistent: !dayForm.absence && punches.length > 0 && punches.length % 2 !== 0,
       notes: dayForm.notes.trim() || undefined,
