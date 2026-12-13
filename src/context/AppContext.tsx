@@ -724,8 +724,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const target = order?.parts.find((item) => item.id === partId);
     if (!target) return { ok: false, message: 'Peça não encontrada.' };
     if (target.status === 'Concluída') return { ok: false, message: 'Peça já concluída.' };
+    const nowIso = new Date().toISOString();
     setState((prev) => ({
       ...prev,
+      timeLogs: prev.timeLogs.map((log) => {
+        if (log.osId !== osId || log.partId !== partId || log.status === 'Finalizada') return log;
+        return {
+          ...log,
+          status: 'Finalizada',
+          finishedAt: nowIso,
+          productiveIntervals: (log.productiveIntervals || []).map((interval) =>
+            interval.end ? interval : { ...interval, end: nowIso }
+          ),
+        };
+      }),
       workOrders: prev.workOrders.map((os) => os.id !== osId ? os : recalculateWorkOrderStatuses({
         ...os,
         parts: os.parts.map((part) => part.id !== partId ? part : { ...part, status: 'Concluída', operations: part.operations.map((op) => ({ ...op, status: 'Concluída' })) }),

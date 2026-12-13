@@ -3,15 +3,19 @@ import type { AppState, Operation, WorkOrder } from '../types';
 export function recalculateWorkOrderStatuses(os: WorkOrder): WorkOrder {
   if (os.status === 'Cancelada') return os;
   const parts = os.parts.map(part => {
-    const allDone = part.operations.length > 0 && part.operations.every(op => op.status === 'Concluída');
+    if (part.operations.length === 0) {
+      return { ...part, status: part.status === 'Concluída' ? 'Concluída' as const : part.status };
+    }
+    const allDone = part.operations.every(op => op.status === 'Concluída');
     const anyStarted = part.operations.some(op => op.status !== 'Pendente');
     return { ...part, status: allDone ? 'Concluída' as const : anyStarted ? 'Em produção' as const : 'Pendente' as const };
   });
   const operations = parts.flatMap(p => p.operations);
-  const allDone = parts.length > 0 && parts.every(p => p.operations.length > 0 && p.status === 'Concluída');
+  const allDone = parts.length > 0 && parts.every(p => p.status === 'Concluída');
+  const anyProgress = parts.some(p => p.status !== 'Pendente') || operations.some(op => op.status !== 'Pendente');
   let status = os.status;
-  if (allDone && !os.routingOpen) status = 'Concluída';
-  else if (operations.some(op => op.status === 'Em execução') || (operations.some(op => op.status !== 'Pendente') && (status === 'Aberta' || status === 'Concluída'))) status = 'Em produção';
+  if (allDone) status = 'Concluída';
+  else if (operations.some(op => op.status === 'Em execução') || (anyProgress && (status === 'Aberta' || status === 'Concluída'))) status = 'Em produção';
   return { ...os, parts, status };
 }
 
