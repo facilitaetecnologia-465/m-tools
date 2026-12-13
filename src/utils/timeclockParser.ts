@@ -88,7 +88,8 @@ export function findMatchingOperator(
  */
 export function computeDayMetricsFromPunches(
   punches: string[],
-  shift?: WorkShift
+  shift?: WorkShift,
+  isPJ = false
 ): {
   clockIn: string;
   clockOut: string;
@@ -151,7 +152,7 @@ export function computeDayMetricsFromPunches(
   const toleranceMinutes = shift ? shift.toleranceMinutes : 10;
 
   let lateMinutes = 0;
-  if (shift && shift.startTime) {
+  if (!isPJ && shift && shift.startTime) {
     const expectedStart = timeToMinutes(shift.startTime);
     const actualStart = timeToMinutes(clockIn);
     const diffLate = actualStart - expectedStart;
@@ -161,9 +162,11 @@ export function computeDayMetricsFromPunches(
   }
 
   let overtimeHours = 0;
-  const extraMinutes = workedMinutes - Math.round(expectedDailyHours * 60);
-  if (extraMinutes > toleranceMinutes) {
-    overtimeHours = Math.round((extraMinutes / 60) * 100) / 100;
+  if (!isPJ) {
+    const extraMinutes = workedMinutes - Math.round(expectedDailyHours * 60);
+    if (extraMinutes > toleranceMinutes) {
+      overtimeHours = Math.round((extraMinutes / 60) * 100) / 100;
+    }
   }
 
   let autoNote: string | undefined;
@@ -310,7 +313,7 @@ export function parseTimeclockTextFile(
       monthSet.add(date.slice(0, 7));
       const rawPunches = empData.byDate.get(date) || [];
       const sortedPunches = [...rawPunches].sort((a, b) => timeToMinutes(a) - timeToMinutes(b));
-      const metrics = computeDayMetricsFromPunches(sortedPunches, shift);
+      const metrics = computeDayMetricsFromPunches(sortedPunches, shift, matchedOp?.contractType === 'PJ');
 
       if (metrics.inconsistent) {
         empInconsistent++;
@@ -378,8 +381,10 @@ export function recalculateTimesheetWithShifts(
       ? workShifts.find((s) => s.id === op.shiftId)
       : workShifts[0];
 
+    const isPJ = op?.contractType === 'PJ';
+
     if (rec.punches && rec.punches.length > 0) {
-      const metrics = computeDayMetricsFromPunches(rec.punches, shift);
+      const metrics = computeDayMetricsFromPunches(rec.punches, shift, isPJ);
       return {
         ...rec,
         badge: op ? op.badge : rec.badge,
@@ -397,13 +402,13 @@ export function recalculateTimesheetWithShifts(
     // Caso seja registro manual/Excel sem array de batidas
     const expectedDailyHours = shift ? shift.dailyHours : 8.8;
     const toleranceMinutes = shift ? shift.toleranceMinutes : 10;
-    let lateMinutes = rec.lateMinutes || 0;
-    if (shift?.startTime && rec.clockIn) {
+    let lateMinutes = isPJ ? 0 : (rec.lateMinutes || 0);
+    if (!isPJ && shift?.startTime && rec.clockIn) {
       const diff = timeToMinutes(rec.clockIn) - timeToMinutes(shift.startTime);
       lateMinutes = diff > toleranceMinutes ? diff : 0;
     }
     const extraMin = Math.round(rec.workedHours * 60) - Math.round(expectedDailyHours * 60);
-    const overtimeHours = extraMin > toleranceMinutes ? Math.round((extraMin / 60) * 100) / 100 : 0;
+    const overtimeHours = isPJ ? 0 : (extraMin > toleranceMinutes ? Math.round((extraMin / 60) * 100) / 100 : 0);
 
     return {
       ...rec,

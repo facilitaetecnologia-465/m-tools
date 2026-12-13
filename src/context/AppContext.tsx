@@ -20,7 +20,6 @@ import {
   WorkOrder,
   WorkShift,
 } from '../types';
-import { createInitialSeedState, ensureDemoBlueprintsInDb } from '../data/seedData';
 import { generateId } from '../utils/format';
 import { appendProductionOperation, NewProductionOperation, recalculateWorkOrderStatuses } from '../utils/workOrderRouting';
 import { loadStateFromIndexedDb, saveStateToIndexedDb } from '../services/localDb';
@@ -125,65 +124,53 @@ export type DataResetScope = 'workOrders' | 'financial' | 'inventory' | 'hr' | '
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+function createEmptyAppState(): AppState {
+  return {
+    clients: [],
+    operators: [],
+    workShifts: [],
+    machines: [],
+    operationTypes: [],
+    pauseReasons: [],
+    suppliers: [],
+    sectors: [],
+    workOrders: [],
+    timeLogs: [],
+    financialEntries: [],
+    timesheetRecords: [],
+    ignoredTimeclockIds: [],
+    inventoryItems: [],
+    inventoryMovements: [],
+    defaultHourlyRate: 88,
+  };
+}
+
 function loadInitialState(): AppState {
-  const seed = createInitialSeedState();
+  const empty = createEmptyAppState();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as Partial<AppState>;
       if (parsed && Array.isArray(parsed.workOrders) && Array.isArray(parsed.clients)) {
-        // Migração segura: detecta operadores fictícios antigos e atualiza para a equipe real do ponto
-        const hasOldDemoOps =
-          Array.isArray(parsed.operators) &&
-          parsed.operators.some((o) => o.name === 'Carlos Eduardo Silva') &&
-          parsed.operators.some((o) => o.name === 'Marcos Antônio Oliveira');
-
-        const migratedOperators = hasOldDemoOps
-          ? seed.operators
-          : Array.isArray(parsed.operators)
-          ? parsed.operators
-          : seed.operators;
-
-        const migratedTimesheets = hasOldDemoOps
-          ? (parsed.timesheetRecords || []).filter((r) => r.source !== 'demo')
-          : Array.isArray(parsed.timesheetRecords)
-          ? parsed.timesheetRecords
-          : seed.timesheetRecords;
-
         return {
-          ...seed,
+          ...empty,
           ...parsed,
-          operators: migratedOperators,
-          timesheetRecords: migratedTimesheets,
-          workShifts:
-            Array.isArray(parsed.workShifts) && parsed.workShifts.length > 0
-              ? parsed.workShifts
-              : seed.workShifts,
-          ignoredTimeclockIds: Array.isArray(parsed.ignoredTimeclockIds)
-            ? parsed.ignoredTimeclockIds
-            : seed.ignoredTimeclockIds,
-          inventoryItems: Array.isArray(parsed.inventoryItems)
-            ? parsed.inventoryItems
-            : seed.inventoryItems,
-          inventoryMovements: Array.isArray(parsed.inventoryMovements)
-            ? parsed.inventoryMovements
-            : seed.inventoryMovements,
-          pauseReasons: Array.isArray(parsed.pauseReasons)
-            ? parsed.pauseReasons
-            : seed.pauseReasons,
-          suppliers: Array.isArray(parsed.suppliers)
-            ? parsed.suppliers
-            : seed.suppliers,
-          sectors: Array.isArray(parsed.sectors)
-            ? parsed.sectors
-            : seed.sectors,
+          operators: Array.isArray(parsed.operators) ? parsed.operators : [],
+          timesheetRecords: Array.isArray(parsed.timesheetRecords) ? parsed.timesheetRecords : [],
+          workShifts: Array.isArray(parsed.workShifts) ? parsed.workShifts : [],
+          ignoredTimeclockIds: Array.isArray(parsed.ignoredTimeclockIds) ? parsed.ignoredTimeclockIds : [],
+          inventoryItems: Array.isArray(parsed.inventoryItems) ? parsed.inventoryItems : [],
+          inventoryMovements: Array.isArray(parsed.inventoryMovements) ? parsed.inventoryMovements : [],
+          pauseReasons: Array.isArray(parsed.pauseReasons) ? parsed.pauseReasons : [],
+          suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : [],
+          sectors: Array.isArray(parsed.sectors) ? parsed.sectors : [],
         };
       }
     }
   } catch (err) {
-    console.warn('Erro ao ler LocalStorage, carregando base demonstrativa:', err);
+    console.warn('Erro ao ler LocalStorage, iniciando estado vazio:', err);
   }
-  return seed;
+  return empty;
 }
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -197,7 +184,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return saved === 'operator' ? 'operator' : 'admin';
   });
   const [activeOperatorId, setActiveOperatorIdState] = useState<string>(() => {
-    return localStorage.getItem(ACTIVE_OP_STORAGE_KEY) || 'op_2';
+    return localStorage.getItem(ACTIVE_OP_STORAGE_KEY) || '';
   });
   const [activeMachineId, setActiveMachineIdState] = useState<string>(() => {
     return localStorage.getItem(ACTIVE_MACHINE_STORAGE_KEY) || '';
@@ -214,23 +201,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (remote.reachable) {
         if (remote.initialized && remote.state) {
           skipNextSqliteSaveRef.current = true;
-          setState((prev) => ({
-            ...prev,
+          setState({
+            ...createEmptyAppState(),
             ...remote.state,
-            workShifts:
-              Array.isArray(remote.state?.workShifts) && remote.state.workShifts.length > 0
-                ? remote.state.workShifts
-                : prev.workShifts,
+            workShifts: Array.isArray(remote.state?.workShifts) ? remote.state.workShifts : [],
             ignoredTimeclockIds: Array.isArray(remote.state?.ignoredTimeclockIds)
               ? remote.state.ignoredTimeclockIds
-              : prev.ignoredTimeclockIds || ['1'],
-          }));
+              : [],
+          });
           hydratedFromSqliteRef.current = true;
           setSqliteStatus('connected');
         } else {
           hydratedFromSqliteRef.current = true;
-          const ok = await saveSqliteState(state, role);
-          if (!cancelled) setSqliteStatus(ok ? 'connected' : 'offline');
+          setSqliteStatus('connected');
         }
         return;
       }
@@ -313,13 +296,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const resetDemoData = useCallback(() => {
-    const fresh = createInitialSeedState();
-    setState(fresh);
-    ensureDemoBlueprintsInDb();
     addToast({
       type: 'info',
-      title: 'Base demonstrativa restaurada',
-      description: 'Todos os dados iniciais foram recarregados com sucesso.',
+      title: 'Ação desabilitada em produção',
+      description: 'O carregamento de dados demonstrativos foi removido para proteger os dados reais.',
     });
   }, [addToast]);
 
@@ -390,16 +370,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           });
           return false;
         }
-        const seed = createInitialSeedState();
+        const empty = createEmptyAppState();
         setState({
-          ...seed,
+          ...empty,
           ...data,
           inventoryItems: Array.isArray(data.inventoryItems)
             ? data.inventoryItems
-            : seed.inventoryItems,
+            : [],
           inventoryMovements: Array.isArray(data.inventoryMovements)
             ? data.inventoryMovements
-            : seed.inventoryMovements,
+            : [],
         });
         addToast({
           type: 'success',

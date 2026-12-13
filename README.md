@@ -1,6 +1,11 @@
 # M.André Tools — ERP de Ferramentaria
 
-Aplicação web para ordens de serviço, produção, apontamentos, financeiro, estoque, RH e impressão de etiquetas QR.
+Aplicação web para ordens de serviço, produção, máquinas, apontamentos, financeiro, estoque, RH/ponto e impressão de etiquetas QR.
+
+## Documentação
+
+- [AGENTS.md](./AGENTS.md) — Diretrizes do projeto e regras de proteção de dados em produção.
+- [CHANGELOG.md](./CHANGELOG.md) — Histórico de alterações e melhorias implantadas.
 
 ## Desenvolvimento local
 

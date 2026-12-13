@@ -71,10 +71,35 @@ function minutesFromTime(value: string): number | null {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
-function calculateWorkedMinutes(punches: string[], clockIn: string, clockOut: string): number {
-  const values = (punches.length ? punches : [clockIn, clockOut]).map(minutesFromTime).filter((v): v is number => v !== null);
+function pairsFromRecord(rec?: { punches?: string[]; clockIn?: string; clockOut?: string }): { entry: string; exit: string }[] {
+  const list = rec?.punches && rec.punches.length > 0
+    ? rec.punches
+    : [rec?.clockIn, rec?.clockOut].filter((v): v is string => Boolean(v));
+  if (list.length === 0) {
+    return [{ entry: '07:00', exit: '12:00' }, { entry: '13:00', exit: '17:00' }];
+  }
+  const pairs: { entry: string; exit: string }[] = [];
+  for (let i = 0; i < list.length; i += 2) {
+    pairs.push({ entry: list[i] || '', exit: list[i + 1] || '' });
+  }
+  return pairs;
+}
+
+function flattenPairs(pairs: { entry: string; exit: string }[]): string[] {
+  const out: string[] = [];
+  for (const p of pairs) {
+    if (p.entry && /^\d{1,2}:\d{2}$/.test(p.entry.trim())) out.push(p.entry.trim());
+    if (p.exit && /^\d{1,2}:\d{2}$/.test(p.exit.trim())) out.push(p.exit.trim());
+  }
+  return out;
+}
+
+function calculateBreakMinutes(punches: string[]): number {
+  const values = punches.map(minutesFromTime).filter((v): v is number => v !== null);
   let total = 0;
-  for (let i = 0; i + 1 < values.length; i += 2) total += Math.max(0, values[i + 1] - values[i]);
+  for (let i = 1; i + 1 < values.length; i += 2) {
+    total += Math.max(0, values[i + 1] - values[i]);
+  }
   return total;
 }
 
@@ -141,23 +166,16 @@ export const HRPage: React.FC = () => {
     id?: string;
     badge: string;
     date: string;
-    clockIn: string;
-    clockOut: string;
-    punchesText: string;
-    workedHours: number;
-    overtimeHours: number;
-    lateMinutes: number;
+    pairs: { entry: string; exit: string }[];
     absence: boolean;
     notes: string;
   }>({
     badge: '',
     date: new Date().toISOString().slice(0, 10),
-    clockIn: '07:00',
-    clockOut: '17:00',
-    punchesText: '07:00, 12:00, 13:00, 17:00',
-    workedHours: 9,
-    overtimeHours: 0,
-    lateMinutes: 0,
+    pairs: [
+      { entry: '07:00', exit: '12:00' },
+      { entry: '13:00', exit: '17:00' },
+    ],
     absence: false,
     notes: '',
   });
@@ -324,12 +342,10 @@ export const HRPage: React.FC = () => {
     setDayForm({
       badge: effectiveBadge || state.operators[0]?.badge || '',
       date: presetDate || `${monthFilter}-${String(new Date().getDate()).padStart(2, '0')}`,
-      clockIn: '07:00',
-      clockOut: '17:00',
-      punchesText: '07:00, 12:00, 13:00, 17:00',
-      workedHours: 9,
-      overtimeHours: 0,
-      lateMinutes: 0,
+      pairs: [
+        { entry: '07:00', exit: '12:00' },
+        { entry: '13:00', exit: '17:00' },
+      ],
       absence: false,
       notes: '',
     });
@@ -341,50 +357,81 @@ export const HRPage: React.FC = () => {
       id: rec.id,
       badge: rec.badge,
       date: rec.date,
-      clockIn: rec.clockIn || '',
-      clockOut: rec.clockOut || '',
-      punchesText: rec.punches ? rec.punches.join(', ') : '',
-      workedHours: rec.workedHours,
-      overtimeHours: rec.overtimeHours,
-      lateMinutes: rec.lateMinutes || 0,
+      pairs: pairsFromRecord(rec),
       absence: rec.absence,
       notes: rec.notes || '',
     });
     setDayModalOpen(true);
   };
 
+  const dayPreview = useMemo(() => {
+    const emp = employeeSummaries.find((s) => s.badge === dayForm.badge);
+    const operator = emp?.operator;
+    const isPJ = operator?.contractType === 'PJ';
+    const shift = operator?.shiftId
+      ? state.workShifts.find((item) => item.id === operator.shiftId)
+      : state.workShifts[0];
+    if (dayForm.absence) {
+      return {
+        isPJ,
+        punches: [] as string[],
+        clockIn: '',
+        clockOut: '',
+        workedHours: 0,
+        breakMinutes: 0,
+        overtimeHours: 0,
+        lateMinutes: 0,
+        inconsistent: false,
+      };
+    }
+    const punches = flattenPairs(dayForm.pairs);
+    const values = punches.map(minutesFromTime).filter((v): v is number => v !== null);
+    let workedMinutes = 0;
+    for (let i = 0; i + 1 < values.length; i += 2) {
+      workedMinutes += Math.max(0, values[i + 1] - values[i]);
+    }
+    const breakMinutes = calculateBreakMinutes(punches);
+    const workedHours = Math.round((workedMinutes / 60) * 100) / 100;
+    const expectedDailyHours = shift ? shift.dailyHours : 8.8;
+    const toleranceMinutes = shift ? shift.toleranceMinutes : 10;
+    const extraMinutes = workedMinutes - Math.round(expectedDailyHours * 60);
+    const overtimeHours =
+      isPJ || extraMinutes <= toleranceMinutes ? 0 : Math.round((extraMinutes / 60) * 100) / 100;
+    const shiftStart = shift?.startTime ? minutesFromTime(shift.startTime) : null;
+    const firstMin = values.length > 0 ? values[0] : null;
+    const diffLate = shiftStart !== null && firstMin !== null ? firstMin - shiftStart : 0;
+    const lateMinutes = isPJ || diffLate <= toleranceMinutes ? 0 : diffLate;
+    return {
+      isPJ,
+      punches,
+      clockIn: punches[0] || '',
+      clockOut: punches.length >= 2 ? punches[punches.length - 1] : '',
+      workedHours,
+      breakMinutes,
+      overtimeHours,
+      lateMinutes,
+      inconsistent: punches.length > 0 && punches.length % 2 !== 0,
+    };
+  }, [dayForm, employeeSummaries, state.workShifts]);
+
   const handleSaveDay = (e: React.FormEvent) => {
     e.preventDefault();
     const emp = employeeSummaries.find((s) => s.badge === dayForm.badge);
-    const punches = dayForm.punchesText
-      .split(/[,;\s•]+/)
-      .map((p) => p.trim())
-      .filter((p) => /^\d{1,2}:\d{2}$/.test(p));
-
-    const operator = emp?.operator;
-    const shift = operator?.shiftId ? state.workShifts.find((item) => item.id === operator.shiftId) : undefined;
-    const workedMinutes = dayForm.absence ? 0 : calculateWorkedMinutes(punches, dayForm.clockIn, dayForm.clockOut);
-    const workedHours = workedMinutes / 60;
-    const overtimeHours = operator?.contractType === 'PJ' ? 0 : Math.max(0, workedHours - (shift?.dailyHours || 0));
-    const shiftStart = shift ? minutesFromTime(shift.startTime) : null;
-    const firstPunch = punches[0] || dayForm.clockIn;
-    const lateMinutes = operator?.contractType === 'PJ' || shiftStart === null || minutesFromTime(firstPunch) === null
-      ? 0
-      : Math.max(0, (minutesFromTime(firstPunch) as number) - shiftStart - (shift?.toleranceMinutes || 0));
     saveTimesheetRecord({
       id: dayForm.id,
       badge: dayForm.badge,
       timeclockId: emp?.operator?.timeclockId,
       employeeName: emp?.employeeName || dayForm.badge,
       date: dayForm.date,
-      clockIn: dayForm.absence ? '' : dayForm.clockIn,
-      clockOut: dayForm.absence ? '' : dayForm.clockOut,
-      punches: dayForm.absence ? [] : punches.length > 0 ? punches : undefined,
-      workedHours,
-      overtimeHours,
-      lateMinutes,
+      clockIn: dayPreview.clockIn,
+      clockOut: dayPreview.clockOut,
+      punches: dayForm.absence ? [] : dayPreview.punches.length > 0 ? dayPreview.punches : undefined,
+      lunchMinutes: dayPreview.breakMinutes,
+      workedHours: dayPreview.workedHours,
+      overtimeHours: dayPreview.overtimeHours,
+      lateMinutes: dayPreview.lateMinutes,
       absence: dayForm.absence,
-      inconsistent: !dayForm.absence && punches.length > 0 && punches.length % 2 !== 0,
+      inconsistent: dayPreview.inconsistent,
       notes: dayForm.notes.trim() || undefined,
       source: 'manual',
     });
@@ -689,80 +736,116 @@ export const HRPage: React.FC = () => {
           </label>
 
           {!dayForm.absence && (
-            <>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Batidas do Dia (separadas por vírgula)
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700">
+                  Entradas e Saídas do Dia
                 </label>
-                <input
-                  type="text"
-                  value={dayForm.punchesText}
-                  onChange={(e) => setDayForm({ ...dayForm, punchesText: e.target.value })}
-                  placeholder="07:00, 12:00, 13:00, 17:00"
-                  className="w-full px-2.5 py-1.5 text-sm font-mono border border-slate-300 rounded-lg"
-                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDayForm({
+                      ...dayForm,
+                      pairs: [...dayForm.pairs, { entry: '', exit: '' }],
+                    })
+                  }
+                  className="text-xs font-bold text-blue-600 hover:text-blue-700"
+                >
+                  + Adicionar período
+                </button>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Entrada</label>
-                  <input
-                    type="time"
-                    value={dayForm.clockIn}
-                    onChange={(e) => setDayForm({ ...dayForm, clockIn: e.target.value })}
-                    className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Saída</label>
-                  <input
-                    type="time"
-                    value={dayForm.clockOut}
-                    onChange={(e) => setDayForm({ ...dayForm, clockOut: e.target.value })}
-                    className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Horas</label>
-                  <input
-                    type="number"
-                    step="0.05"
-                    min="0"
-                    value={dayForm.workedHours}
-                    onChange={(e) =>
-                      setDayForm({ ...dayForm, workedHours: Number(e.target.value) })
-                    }
-                    className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Extras</label>
-                  <input
-                    type="number"
-                    step="0.05"
-                    min="0"
-                    value={dayForm.overtimeHours}
-                    onChange={(e) =>
-                      setDayForm({ ...dayForm, overtimeHours: Number(e.target.value) })
-                    }
-                    className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg"
-                  />
-                </div>
+              <div className="space-y-2">
+                {dayForm.pairs.map((pair, idx) => (
+                  <div
+                    key={idx}
+                    className="grid grid-cols-[1fr_1fr_auto] items-end gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200"
+                  >
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Entrada {idx + 1}
+                      </label>
+                      <input
+                        type="time"
+                        value={pair.entry}
+                        onChange={(e) => {
+                          const next = [...dayForm.pairs];
+                          next[idx] = { ...next[idx], entry: e.target.value };
+                          setDayForm({ ...dayForm, pairs: next });
+                        }}
+                        className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg font-mono bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                        Saída {idx + 1}
+                      </label>
+                      <input
+                        type="time"
+                        value={pair.exit}
+                        onChange={(e) => {
+                          const next = [...dayForm.pairs];
+                          next[idx] = { ...next[idx], exit: e.target.value };
+                          setDayForm({ ...dayForm, pairs: next });
+                        }}
+                        className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg font-mono bg-white"
+                      />
+                    </div>
+                    {dayForm.pairs.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = dayForm.pairs.filter((_, i) => i !== idx);
+                          setDayForm({ ...dayForm, pairs: next });
+                        }}
+                        className="px-2 py-1.5 text-xs font-bold text-red-600 hover:bg-red-50 rounded-lg"
+                        title="Remover período"
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Atraso (minutos)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  value={dayForm.lateMinutes}
-                  onChange={(e) => setDayForm({ ...dayForm, lateMinutes: Number(e.target.value) })}
-                  className="w-32 px-2.5 py-1.5 text-sm border border-slate-300 rounded-lg"
-                />
+              {/* Resumo automático calculado */}
+              <div className="rounded-xl bg-blue-50/70 border border-blue-200 p-3 space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-blue-900">Cálculo Automático da Jornada</span>
+                  {dayPreview.isPJ && (
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[10px] font-bold">
+                      PJ · Sem atraso / Sem hora extra
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs">
+                  <div className="bg-white rounded-lg p-2 border border-blue-100">
+                    <span className="block text-[10px] text-slate-500">Jornada</span>
+                    <strong className="text-slate-900 font-mono">
+                      {formatHoursDecimal(dayPreview.workedHours)}
+                    </strong>
+                  </div>
+                  <div className="bg-white rounded-lg p-2 border border-blue-100">
+                    <span className="block text-[10px] text-slate-500">Intervalos</span>
+                    <strong className="text-slate-900 font-mono">
+                      {dayPreview.breakMinutes} min
+                    </strong>
+                  </div>
+                  <div className="bg-white rounded-lg p-2 border border-blue-100">
+                    <span className="block text-[10px] text-slate-500">Horas Extras</span>
+                    <strong className="text-slate-900 font-mono">
+                      {dayPreview.isPJ ? '—' : formatHoursDecimal(dayPreview.overtimeHours)}
+                    </strong>
+                  </div>
+                  <div className="bg-white rounded-lg p-2 border border-blue-100">
+                    <span className="block text-[10px] text-slate-500">Atraso</span>
+                    <strong className="text-slate-900 font-mono">
+                      {dayPreview.isPJ ? '—' : `${dayPreview.lateMinutes} min`}
+                    </strong>
+                  </div>
+                </div>
               </div>
-            </>
+            </div>
           )}
 
           <div>
