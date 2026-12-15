@@ -52,3 +52,67 @@ export async function saveSqliteState(state: AppState, role: 'admin' | 'operator
     return false;
   }
 }
+
+export interface AdminUserAccount {
+  id: string;
+  email: string;
+  name: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function fetchAdminUsers(): Promise<{
+  users: AdminUserAccount[];
+  currentEmail: string | null;
+  envAdminEmail: string | null;
+}> {
+  const res = await fetch('/api/admin/users', { credentials: 'include' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Erro ao carregar usuários');
+  return {
+    users: Array.isArray(data.users) ? data.users : [],
+    currentEmail: data.currentEmail || null,
+    envAdminEmail: data.envAdminEmail || null,
+  };
+}
+
+export async function createAdminUserApi(payload: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<AdminUserAccount> {
+  const res = await fetch('/api/admin/users', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Erro ao criar usuário');
+  return data.user as AdminUserAccount;
+}
+
+export async function updateAdminUserApi(
+  id: string,
+  payload: { name: string; email: string; active: boolean; password?: string }
+): Promise<AdminUserAccount> {
+  const res = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Erro ao atualizar usuário');
+  return data.user as AdminUserAccount;
+}
+
+export async function deleteAdminUserApi(id: string): Promise<void> {
+  const res = await fetch(`/api/admin/users/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Erro ao excluir usuário');
+}

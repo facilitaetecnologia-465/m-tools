@@ -40,6 +40,7 @@ import {
 import { DrawingViewerModal } from '../../components/drawings/DrawingViewerModal';
 import { AddProductionOperationModal } from '../../components/operator/AddProductionOperationModal';
 import { OSPrintModal } from '../../components/print/OSPrintModal';
+import { ManualTimeLogModal } from '../../components/production/ManualTimeLogModal';
 import { Modal } from '../../components/ui/Modal';
 
 export const WorkOrderDetailPage: React.FC = () => {
@@ -63,6 +64,7 @@ export const WorkOrderDetailPage: React.FC = () => {
   const [addingPart, setAddingPart] = useState('');
   const [printSelection, setPrintSelection] = useState<{ partId?: string; operationId?: string }>({});
   const [showPrint, setShowPrint] = useState(false);
+  const [manualLogTarget, setManualLogTarget] = useState<{ open: boolean; partId?: string; operationId?: string }>({ open: false });
   const [costPartId, setCostPartId] = useState('');
   const [costType, setCostType] = useState<PartCostType>('Matéria-prima');
   const [costAmount, setCostAmount] = useState('');
@@ -177,6 +179,14 @@ export const WorkOrderDetailPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setManualLogTarget({ open: true })}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition-colors"
+          >
+            <Clock className="w-4 h-4" />
+            Apontamento Manual
+          </button>
           <select
             value={os.status}
             onChange={(e) => updateWorkOrderStatus(os.id, e.target.value as OSStatus)}
@@ -590,6 +600,13 @@ export const WorkOrderDetailPage: React.FC = () => {
 
       <AddProductionOperationModal open={Boolean(addingPart)} osId={os.id} partId={addingPart || undefined} onClose={() => setAddingPart('')} />
       <OSPrintModal initialPartId={printSelection.partId} initialOperationId={printSelection.operationId} os={showPrint ? os : null} onClose={() => setShowPrint(false)} />
+      <ManualTimeLogModal
+        open={manualLogTarget.open}
+        initialOsId={os.id}
+        initialPartId={manualLogTarget.partId}
+        initialOperationId={manualLogTarget.operationId}
+        onClose={() => setManualLogTarget({ open: false })}
+      />
     </div>
   );
 };

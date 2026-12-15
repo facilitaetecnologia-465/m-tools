@@ -1,10 +1,23 @@
 import http from 'node:http';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { ensureNeonSchema, neonEnabled, readNeonState, saveNeonState, readNeonAttachment, saveNeonAttachment } from './neonStore.mjs';
-import { clearSession, createSession, getSession, requireAdmin, verifyPassword } from './auth.mjs';
+import {
+  ensureNeonSchema,
+  neonEnabled,
+  readNeonState,
+  saveNeonState,
+  readNeonAttachment,
+  saveNeonAttachment,
+  listNeonAdminUsers,
+  findNeonAdminUserByEmail,
+  createNeonAdminUser,
+  updateNeonAdminUser,
+  deleteNeonAdminUser,
+} from './neonStore.mjs';
+import { clearSession, createSession, getSession, hashPassword, requireAdmin, verifyPassword } from './auth.mjs';
 
 try {
   loadEnvFile('.env.local');
@@ -96,6 +109,16 @@ async function getSqliteDb() {
     CREATE TABLE IF NOT EXISTS app_modules (
       key TEXT PRIMARY KEY,
       value_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS admin_users (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      name TEXT NOT NULL DEFAULT 'Administrador',
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
   `);
@@ -353,6 +376,68 @@ async function saveStorageState(state) {
   return true;
 }
 
+async function listAdminUsers() {
+  if (neonEnabled()) return await listNeonAdminUsers();
+  const db = await getSqliteDb();
+  return db
+    .prepare(`SELECT id, email, name, active, created_at, updated_at FROM admin_users ORDER BY created_at ASC`)
+    .all()
+    .map((r) => ({
+      id: r.id,
+      email: r.email,
+      name: r.name,
+      active: Boolean(r.active),
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+}
+
+async function findAdminUserByEmail(email) {
+  if (neonEnabled()) return await findNeonAdminUserByEmail(email);
+  const db = await getSqliteDb();
+  const row = db
+    .prepare(`SELECT id, email, password_hash, name, active, created_at, updated_at FROM admin_users WHERE lower(email) = lower(?) LIMIT 1`)
+    .get(email);
+  return row || null;
+}
+
+async function createAdminUser({ email, passwordHash, name }) {
+  if (neonEnabled()) return await createNeonAdminUser({ email, passwordHash, name });
+  const db = await getSqliteDb();
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO admin_users (id, email, password_hash, name, active, created_at, updated_at)
+    VALUES (?, ?, ?, ?, 1, ?, ?)
+  `).run(id, email, passwordHash, name, now, now);
+  return { id, email, name, active: true, createdAt: now, updatedAt: now };
+}
+
+async function updateAdminUser(id, { email, name, active, passwordHash }) {
+  if (neonEnabled()) return await updateNeonAdminUser(id, { email, name, active, passwordHash });
+  const db = await getSqliteDb();
+  const now = new Date().toISOString();
+  const existing = db.prepare(`SELECT id, created_at FROM admin_users WHERE id = ?`).get(id);
+  if (!existing) return null;
+  if (passwordHash) {
+    db.prepare(`
+      UPDATE admin_users SET email = ?, name = ?, active = ?, password_hash = ?, updated_at = ? WHERE id = ?
+    `).run(email, name, active ? 1 : 0, passwordHash, now, id);
+  } else {
+    db.prepare(`
+      UPDATE admin_users SET email = ?, name = ?, active = ?, updated_at = ? WHERE id = ?
+    `).run(email, name, active ? 1 : 0, now, id);
+  }
+  return { id, email, name, active: Boolean(active), createdAt: existing.created_at, updatedAt: now };
+}
+
+async function deleteAdminUser(id) {
+  if (neonEnabled()) return await deleteNeonAdminUser(id);
+  const db = await getSqliteDb();
+  const result = db.prepare(`DELETE FROM admin_users WHERE id = ?`).run(id);
+  return Number(result?.changes || 0) > 0;
+}
+
 function operatorSafeState(state) {
   if (!state) return null;
   return {
@@ -413,11 +498,103 @@ export async function handleRequest(req, res) {
       const payload = JSON.parse(raw || '{}');
       const email = String(payload.email || '').trim().toLowerCase();
       const password = String(payload.password || '');
-      if (!ADMIN_EMAIL || !process.env.ADMIN_PASSWORD_HASH || email !== ADMIN_EMAIL || !verifyPassword(password, process.env.ADMIN_PASSWORD_HASH)) {
-        return sendJson(res, 401, { error: 'Usuário ou senha inválidos' });
+
+      const isEnvAdmin =
+        Boolean(ADMIN_EMAIL && process.env.ADMIN_PASSWORD_HASH) &&
+        email === ADMIN_EMAIL &&
+        verifyPassword(password, process.env.ADMIN_PASSWORD_HASH);
+
+      if (isEnvAdmin) {
+        res.setHeader('Set-Cookie', createSession('admin', email));
+        return sendJson(res, 200, { authenticated: true, role: 'admin', email, name: 'Administrador Principal' });
       }
-      res.setHeader('Set-Cookie', createSession('admin', email));
-      return sendJson(res, 200, { authenticated: true, role: 'admin', email });
+
+      const dbUser = email ? await findAdminUserByEmail(email) : null;
+      if (dbUser && Boolean(dbUser.active) && verifyPassword(password, dbUser.password_hash)) {
+        res.setHeader('Set-Cookie', createSession('admin', dbUser.email));
+        return sendJson(res, 200, { authenticated: true, role: 'admin', email: dbUser.email, name: dbUser.name });
+      }
+
+      return sendJson(res, 401, { error: 'Usuário ou senha inválidos' });
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/admin/users') {
+      const session = requireAdmin(req, res);
+      if (!session) return;
+      const users = await listAdminUsers();
+      return sendJson(res, 200, {
+        users,
+        currentEmail: session.subject || null,
+        envAdminEmail: ADMIN_EMAIL || null,
+      });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/admin/users') {
+      if (!requireAdmin(req, res)) return;
+      const raw = await readBody(req);
+      const payload = JSON.parse(raw || '{}');
+      const name = String(payload.name || '').trim();
+      const email = String(payload.email || '').trim().toLowerCase();
+      const password = String(payload.password || '');
+      if (!name || !email || !email.includes('@')) {
+        return sendJson(res, 400, { error: 'Informe nome e e-mail válidos.' });
+      }
+      if (password.length < 6) {
+        return sendJson(res, 400, { error: 'A senha deve ter no mínimo 6 caracteres.' });
+      }
+      if (ADMIN_EMAIL && email === ADMIN_EMAIL) {
+        return sendJson(res, 409, { error: 'Este e-mail já pertence ao administrador principal.' });
+      }
+      const existing = await findAdminUserByEmail(email);
+      if (existing) {
+        return sendJson(res, 409, { error: 'Já existe um usuário cadastrado com este e-mail.' });
+      }
+      const user = await createAdminUser({ email, name, passwordHash: hashPassword(password) });
+      return sendJson(res, 201, { user });
+    }
+
+    const adminUserMatch = url.pathname.match(/^\/api\/admin\/users\/([^/]+)$/);
+    if (adminUserMatch && req.method === 'PUT') {
+      if (!requireAdmin(req, res)) return;
+      const targetId = decodeURIComponent(adminUserMatch[1]);
+      const raw = await readBody(req);
+      const payload = JSON.parse(raw || '{}');
+      const name = String(payload.name || '').trim();
+      const email = String(payload.email || '').trim().toLowerCase();
+      const active = payload.active !== undefined ? Boolean(payload.active) : true;
+      const password = String(payload.password || '');
+      if (!name || !email || !email.includes('@')) {
+        return sendJson(res, 400, { error: 'Informe nome e e-mail válidos.' });
+      }
+      if (password && password.length < 6) {
+        return sendJson(res, 400, { error: 'A nova senha deve ter no mínimo 6 caracteres.' });
+      }
+      const duplicate = await findAdminUserByEmail(email);
+      if (duplicate && duplicate.id !== targetId) {
+        return sendJson(res, 409, { error: 'Outro usuário já usa este e-mail.' });
+      }
+      const updated = await updateAdminUser(targetId, {
+        email,
+        name,
+        active,
+        passwordHash: password ? hashPassword(password) : undefined,
+      });
+      if (!updated) return sendJson(res, 404, { error: 'Usuário não encontrado.' });
+      return sendJson(res, 200, { user: updated });
+    }
+
+    if (adminUserMatch && req.method === 'DELETE') {
+      const session = requireAdmin(req, res);
+      if (!session) return;
+      const targetId = decodeURIComponent(adminUserMatch[1]);
+      const users = await listAdminUsers();
+      const target = users.find((u) => u.id === targetId);
+      if (!target) return sendJson(res, 404, { error: 'Usuário não encontrado.' });
+      if (session.subject && target.email.toLowerCase() === String(session.subject).toLowerCase()) {
+        return sendJson(res, 400, { error: 'Você não pode excluir o usuário com o qual está logado.' });
+      }
+      await deleteAdminUser(targetId);
+      return sendJson(res, 200, { ok: true });
     }
 
     if (req.method === 'GET' && url.pathname === '/api/auth/session') {

@@ -25,6 +25,7 @@ import { OSStatus, WorkOrder } from '../../types';
 import { formatDate, getOSProgress, isOSOverdue } from '../../utils/format';
 import { OSStatusBadge, PriorityBadge, ProgressBar } from '../../components/ui/Badges';
 import { OSPrintModal } from '../../components/print/OSPrintModal';
+import { ManualTimeLogModal } from '../../components/production/ManualTimeLogModal';
 
 type ViewMode = 'kanban' | 'cards' | 'list';
 
@@ -97,6 +98,7 @@ export const WorkOrdersListPage: React.FC = () => {
   const [clientFilter, setClientFilter] = useState<string>('Todos');
   const [operatorFilter, setOperatorFilter] = useState<string>('Todos');
   const [printOs, setPrintOs] = useState<WorkOrder | null>(null);
+  const [manualLogModal, setManualLogModal] = useState<{ open: boolean; osId?: string }>({ open: false });
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -260,6 +262,13 @@ const renderOSCard = (os: WorkOrder, compact = false) => {
             </button>
           )}
           <button
+            onClick={() => setManualLogModal({ open: true, osId: os.id })}
+            className="p-1 rounded-md text-emerald-600 hover:bg-emerald-50 hover:text-emerald-800"
+            title="Lançar apontamento manual nesta OS"
+          >
+            <Clock className="w-3.5 h-3.5" />
+          </button>
+          <button
             onClick={() => setPrintOs(os)}
             className="p-1 rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-900"
             title="Imprimir peças e QR Codes individuais"
@@ -321,6 +330,15 @@ return (
             Lista
           </button>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setManualLogModal({ open: true })}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition-colors"
+        >
+          <Clock className="w-4 h-4" />
+          Apontamento Manual
+        </button>
 
         <Link
           to="/admin/ordens-servico/nova"
@@ -570,6 +588,13 @@ return (
                           <Edit3 className="w-4 h-4" />
                         </button>
                         <button
+                          onClick={() => setManualLogModal({ open: true, osId: os.id })}
+                          className="p-2 rounded-lg text-emerald-600 hover:bg-emerald-50 hover:text-emerald-800"
+                          title="Lançar apontamento manual nesta OS"
+                        >
+                          <Clock className="w-4 h-4" />
+                        </button>
+                        <button
                           onClick={() => setPrintOs(os)}
                           className="p-2 rounded-lg text-slate-600 hover:bg-slate-200 hover:text-slate-900"
                           title="Imprimir peças e QR Codes individuais"
@@ -588,6 +613,11 @@ return (
     )}
 
     <OSPrintModal os={printOs} onClose={() => setPrintOs(null)} />
+    <ManualTimeLogModal
+      open={manualLogModal.open}
+      initialOsId={manualLogModal.osId}
+      onClose={() => setManualLogModal({ open: false })}
+    />
   </div>
 );
 };

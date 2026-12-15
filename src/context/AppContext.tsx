@@ -72,6 +72,8 @@ interface AppContextValue {
   resumeOperation: (logId: string) => { ok: boolean; message: string };
   finishOperation: (logId: string, notes?: string) => { ok: boolean; message: string };
   finishPart: (osId: string, partId: string) => { ok: boolean; message: string };
+  addManualTimeLog: (input: ManualTimeLogInput) => { ok: boolean; message: string; log?: TimeLog };
+  deleteTimeLog: (logId: string) => void;
   getActiveLogForOperation: (operationId: string) => TimeLog | undefined;
 
   // Financial
@@ -121,6 +123,21 @@ interface AppContextValue {
 }
 
 export type DataResetScope = 'workOrders' | 'financial' | 'inventory' | 'hr' | 'catalogs' | 'all';
+
+export interface ManualTimeLogInput {
+  osId: string;
+  partId: string;
+  operationId?: string;
+  operationTypeId?: string;
+  operatorId: string;
+  machineId: string;
+  date: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  pauseMinutes?: number;
+  markOperationDone?: boolean;
+  notes?: string;
+}
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -746,6 +763,160 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     addToast({ type: 'success', title: 'Peça finalizada', description: `${target.code} foi marcada como concluída.` });
     return { ok: true, message: 'Peça finalizada.' };
   }, [state.workOrders, addToast]);
+
+  const addManualTimeLog = useCallback(
+    (input: ManualTimeLogInput): { ok: boolean; message: string; log?: TimeLog } => {
+      const order = state.workOrders.find((o) => o.id === input.osId);
+      if (!order) return { ok: false, message: 'Ordem de Serviço não encontrada.' };
+      const part = order.parts.find((p) => p.id === input.partId);
+      if (!part) return { ok: false, message: 'Peça não encontrada.' };
+      if (!input.operatorId) return { ok: false, message: 'Selecione o operador.' };
+      if (!input.machineId) return { ok: false, message: 'Selecione a máquina.' };
+      if (!input.date || !input.startTime || !input.endTime) {
+        return { ok: false, message: 'Informe data, hora de início e hora de fim.' };
+      }
+
+      const startDateObj = new Date(`${input.date}T${input.startTime}:00`);
+      const endDateObj = new Date(`${input.date}T${input.endTime}:00`);
+      if (Number.isNaN(startDateObj.getTime()) || Number.isNaN(endDateObj.getTime())) {
+        return { ok: false, message: 'Data ou horário inválido.' };
+      }
+      const totalMs = endDateObj.getTime() - startDateObj.getTime();
+      if (totalMs <= 0) {
+        return { ok: false, message: 'A hora de fim deve ser maior que a hora de início.' };
+      }
+
+      const pauseMin = Math.max(0, Math.round(Number(input.pauseMinutes) || 0));
+      const pauseMs = pauseMin * 60000;
+      if (pauseMs >= totalMs) {
+        return { ok: false, message: 'O tempo de pausa não pode ser maior ou igual à duração total.' };
+      }
+
+      const startIso = startDateObj.toISOString();
+      const endIso = endDateObj.toISOString();
+
+      let productiveIntervals: TimeLog['productiveIntervals'];
+      let pauseIntervals: TimeLog['pauseIntervals'] = [];
+
+      if (pauseMs > 0) {
+        const midStartMs = startDateObj.getTime() + Math.floor((totalMs - pauseMs) / 2);
+        const midEndMs = midStartMs + pauseMs;
+        const midStartIso = new Date(midStartMs).toISOString();
+        const midEndIso = new Date(midEndMs).toISOString();
+        productiveIntervals = [
+          { start: startIso, end: midStartIso },
+          { start: midEndIso, end: endIso },
+        ];
+        pauseIntervals = [
+          { start: midStartIso, end: midEndIso, reason: 'Intervalo / Almoço (manual)' },
+        ];
+      } else {
+        productiveIntervals = [{ start: startIso, end: endIso }];
+      }
+
+      const useNewOp = !input.operationId || input.operationId === '__new__';
+      let targetOperationId = input.operationId || '';
+      const newOpId = useNewOp ? generateId('op') : '';
+
+      if (useNewOp) {
+        if (!input.operationTypeId) {
+          return { ok: false, message: 'Selecione uma operação existente ou o tipo da nova operação.' };
+        }
+        targetOperationId = newOpId;
+      }
+
+      const log: TimeLog = {
+        id: generateId('log'),
+        osId: input.osId,
+        partId: input.partId,
+        operationId: targetOperationId,
+        operatorId: input.operatorId,
+        machineId: input.machineId,
+        status: 'Finalizada',
+        productiveIntervals,
+        pauseIntervals,
+        startedAt: startIso,
+        finishedAt: endIso,
+        notes: input.notes?.trim() ? `[Manual] ${input.notes.trim()}` : '[Manual]',
+      };
+
+      const productiveMinutes = Math.max(1, Math.round((totalMs - pauseMs) / 60000));
+
+      setState((prev) => ({
+        ...prev,
+        timeLogs: [log, ...prev.timeLogs],
+        workOrders: prev.workOrders.map((os) => {
+          if (os.id !== input.osId) return os;
+          let updatedOs: WorkOrder = os;
+          if (useNewOp && input.operationTypeId) {
+            updatedOs = {
+              ...updatedOs,
+              parts: updatedOs.parts.map((p) => {
+                if (p.id !== input.partId) return p;
+                const nextSeq = Math.max(0, ...p.operations.map((o) => o.sequence)) + 1;
+                return {
+                  ...p,
+                  operations: [
+                    ...p.operations,
+                    {
+                      id: newOpId,
+                      operationTypeId: input.operationTypeId!,
+                      machineId: input.machineId,
+                      operatorId: input.operatorId,
+                      sequence: nextSeq,
+                      estimatedMinutes: productiveMinutes,
+                      status: input.markOperationDone ? 'Concluída' : 'Em execução',
+                      notes: input.notes?.trim() || undefined,
+                      createdAt: startIso,
+                      source: 'planning',
+                    },
+                  ],
+                };
+              }),
+            };
+          }
+          updatedOs = {
+            ...updatedOs,
+            parts: updatedOs.parts.map((p) => {
+              if (p.id !== input.partId) return p;
+              return {
+                ...p,
+                operations: p.operations.map((op) => {
+                  if (op.id !== targetOperationId) return op;
+                  const nextStatus = input.markOperationDone
+                    ? 'Concluída'
+                    : op.status === 'Pendente'
+                    ? 'Em execução'
+                    : op.status;
+                  return { ...op, status: nextStatus };
+                }),
+              };
+            }),
+          };
+          return recalculateWorkOrderStatuses(updatedOs);
+        }),
+      }));
+
+      addToast({
+        type: 'success',
+        title: 'Apontamento manual registrado',
+        description: `${order.number} • ${input.startTime}–${input.endTime} salvo com sucesso.`,
+      });
+      return { ok: true, message: 'Apontamento manual registrado.', log };
+    },
+    [state.workOrders, addToast]
+  );
+
+  const deleteTimeLog = useCallback(
+    (logId: string) => {
+      setState((prev) => ({
+        ...prev,
+        timeLogs: prev.timeLogs.filter((l) => l.id !== logId),
+      }));
+      addToast({ type: 'info', title: 'Apontamento removido' });
+    },
+    [addToast]
+  );
 
   // Financial
   const addFinancialEntry = useCallback(
@@ -1440,6 +1611,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         resumeOperation,
         finishOperation,
         finishPart,
+        addManualTimeLog,
+        deleteTimeLog,
         getActiveLogForOperation,
         addFinancialEntry,
         updateFinancialEntry,

@@ -26,6 +26,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { isOSOverdue } from '../../utils/format';
 import { GlobalDateFilterButton } from '../ui/GlobalDateFilterButton';
+import { UpdateAppButton } from '../ui/UpdateAppButton';
 import { ProfileMenu } from './ProfileMenu';
 
 const navItems = [
@@ -467,6 +468,7 @@ export const AdminLayout: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2 ml-auto">
               {/* Filtro Global de Data (Mês / Ano / Período com dados reais) */}
               <GlobalDateFilterButton />
+              <UpdateAppButton compact />
 
               {/* Portal onde a tela atual concentra seus botões de ação */}
               <div id="admin-header-actions" className="flex flex-wrap items-center gap-2" />
